@@ -1546,6 +1546,13 @@ func (cx *ctx) exec(pc int) Value {
 						s.once.Do(func() { s.nat = m.counterpart(s.t) })
 						if ok = s.nat != nil && iv.T.Native == s.nat; ok {
 							out = m.fromNative(iv.V.R.(reflect.Value), s.t)
+						} else if s.nat != nil && twinIdentical(iv.T.Native, s.nat) {
+							// A value of the host's type, asserted to the
+							// type of the AOT copy of its package.
+							var cv reflect.Value
+							if cv, ok = convertTwin(iv.V.R.(reflect.Value), s.nat); ok {
+								out = m.fromNative(cv, s.t)
+							}
 						}
 					}
 				} else {
@@ -2324,7 +2331,8 @@ func (m *Machine) nativeSigMatches(mt reflect.Type, isIface bool, sig *types.Sig
 // context.Context): an unnamed type is then compared by its structure.
 func (m *Machine) nativeIdentical(rt reflect.Type, t types.Type) bool {
 	if ct := m.counterpart(t); ct != nil {
-		return ct == rt
+		// A type of an AOT copy is the host's type of the same name.
+		return ct == rt || twinIdentical(ct, rt)
 	}
 	switch t := types.Unalias(t).(type) {
 	case *types.Pointer:
