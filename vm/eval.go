@@ -59,8 +59,13 @@ import (
 // brackets, a string or a comment: a REPL reads more lines and tries again.
 var ErrIncomplete = errors.New("incomplete input")
 
-// evalPath is the import path of the packages of a Session (see above).
-const evalPath = "repl"
+// evalPath and evalName are the import path and the name of the packages
+// of a Session (see above). They are "main", as for a program run with go
+// run: %T, %v, reflect and panics report main.T for a type T of an input.
+const (
+	evalPath = "main"
+	evalName = "main"
+)
 
 // The names that a Session generates. They start with _eval, which a user
 // name may also do: the holder of a result is never visible to later inputs.
@@ -138,7 +143,7 @@ func NewSession(opts Options) (*Session, error) {
 	// import fmt or encoding/json at any time, and the modes of a machine
 	// are set when it starts.
 	if fmtPkg, err := std.Import("fmt"); err == nil {
-		trigger := types.NewPackage(evalPath, "repl")
+		trigger := types.NewPackage(evalPath, evalName)
 		trigger.SetImports([]*types.Package{fmtPkg})
 		opts.Modes = stdAOTModes(opts.Modes, opts.AOT, []sourcePkg{{types: trigger}}, opts.hooks.hostGoVersion(), opts.AllowStaleAOT,
 			func(p string) bool { return InterpretedStd[p] }, !opts.realStd())
@@ -350,7 +355,7 @@ func classify(toks []token.Token) chunkKind {
 
 // addImports adds the imports of the import declaration text to imports.
 func (s *Session) addImports(imports map[string]string, text string) error {
-	f, err := parser.ParseFile(token.NewFileSet(), evalFileName, "package repl; "+text, parser.ImportsOnly)
+	f, err := parser.ParseFile(token.NewFileSet(), evalFileName, "package "+evalName+"; "+text, parser.ImportsOnly)
 	if err != nil {
 		return err
 	}
@@ -384,7 +389,7 @@ func lineDirective(src string, off int) string {
 // declarations decls, and the statements stmts in the function _eval_run.
 func genFile(src string, imports map[string]string, decls, stmts []chunk) string {
 	var b strings.Builder
-	b.WriteString("package repl\n")
+	b.WriteString("package " + evalName + "\n")
 	names := make([]string, 0, len(imports))
 	for name := range imports {
 		names = append(names, name)
@@ -519,7 +524,7 @@ func (s *Session) check(fset *token.FileSet, f *ast.File, extra []types.Object, 
 	for _, obj := range extra {
 		scope[obj.Name()] = obj
 	}
-	tp = types.NewPackage(evalPath, "repl")
+	tp = types.NewPackage(evalPath, evalName)
 	for _, obj := range scope {
 		tp.Scope().Insert(obj)
 	}
@@ -641,7 +646,7 @@ func (s *Session) hoist(gen string) (string, *types.Package, []*types.Var, []*ty
 		text     string
 	}
 	var edits []edit
-	holder := types.NewPackage(evalPath, "repl")
+	holder := types.NewPackage(evalPath, evalName)
 	var holders, results []*types.Var
 	defined := map[string]bool{}
 	define := func(id *ast.Ident) {
@@ -777,7 +782,7 @@ func (s *Session) Sprint(ctx context.Context) (str string, err error) {
 		names = append(names, v.Name())
 		extra[i] = v
 	}
-	gen := "package repl\nimport _eval_fmt \"fmt\"\nfunc _eval_sprint() string { return _eval_fmt.Sprintln(" + strings.Join(names, ", ") + ") }\n"
+	gen := "package " + evalName + "\nimport _eval_fmt \"fmt\"\nfunc _eval_sprint() string { return _eval_fmt.Sprintln(" + strings.Join(names, ", ") + ") }\n"
 	fset := s.prog.Fset
 	f, err := parser.ParseFile(fset, evalFileName, gen, 0)
 	if err != nil {
