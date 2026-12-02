@@ -257,6 +257,7 @@ func loadMain(opts RunOptions, pattern string, tm *Timings) (*Machine, *ssa.Pack
 		}
 	}
 
+	orderCallsPkgs(pkgs)
 	var prog *ssa.Program
 	var spkgs []*ssa.Package
 	if allSyntax {
