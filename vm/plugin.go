@@ -426,6 +426,14 @@ type Options struct {
 	// MaxMemory, a large register stack is also counted in the memory
 	// quota. See vm/stacklimit.go.
 	MaxStack int64
+	// MaxNest bounds the nested runs of the interpreter on one goroutine:
+	// calls from native code back into the plugin (a String method called
+	// by fmt, a MarshalJSON called by encoding/json, a sort.Slice
+	// comparator) and deferred calls. Each one uses real Go stack, which
+	// MaxStack does not count. Past it, the goroutine stops with
+	// ErrStackOverflow. 0 (or less) means DefaultMaxNest, sized for the
+	// stacks of gc: set it lower where the Go stack is small (wasm).
+	MaxNest int
 	// MaxGoroutines bounds the live goroutines of the plugin (go
 	// statements and iter.Pull sequences). Past it, the go statement panics
 	// with ErrTooManyGoroutines in the goroutine that runs it (a recover
@@ -686,6 +694,9 @@ func (opts Options) newMachine(prog *ssa.Program, interp map[*types.Package]bool
 		m.MaxStack = DefaultMaxStack
 	case opts.MaxStack > 0:
 		m.MaxStack = opts.MaxStack
+	}
+	if opts.MaxNest > 0 {
+		m.MaxNest = opts.MaxNest
 	}
 	if m.GoPanic == nil {
 		stderr := opts.Stderr
