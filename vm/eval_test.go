@@ -64,7 +64,7 @@ func TestEvalInputs(t *testing.T) {
 		// reflect imported after the first input sees the program's types.
 		{`import "reflect"`, ""},
 		{"type T struct{ A int }; func (T) M() int { return 5 }", ""},
-		{`v := reflect.ValueOf(T{}); v.Type().String() + " " + fmt.Sprint(v.NumMethod(), v.MethodByName("M").Call(nil)[0].Int())`, "repl.T 1 5"},
+		{`v := reflect.ValueOf(T{}); v.Type().String() + " " + fmt.Sprint(v.NumMethod(), v.MethodByName("M").Call(nil)[0].Int())`, "main.T 1 5"},
 		{`import "strconv"; strconv.Atoi("12")`, "12 <nil>"},
 		// A goroutine and a channel.
 		{"ch := make(chan int, 1)\ngo func() { ch <- 7 }()\n<-ch", "7"},
@@ -82,6 +82,25 @@ func TestEvalInputs(t *testing.T) {
 	}
 	if got := out.String(); got != "hello s\n" {
 		t.Errorf("output %q, want %q", got, "hello s\n")
+	}
+}
+
+// TestEvalMainPackage checks that the types of the inputs are in package
+// main, as with go run (issue #1765).
+func TestEvalMainPackage(t *testing.T) {
+	s := evalSession(t, new(bytes.Buffer))
+	evalValues(t, s, "import (\n\t\"fmt\"\n\t\"reflect\"\n)\n\ntype Pod struct{ N int }\n\nfunc main() {}")
+	got := evalValues(t, s, `fmt.Sprintf("%T %T %#v %v", Pod{}, &Pod{}, Pod{1}, reflect.TypeOf(Pod{}).PkgPath())`)
+	if want := "main.Pod *main.Pod main.Pod{N:1} main"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	_, err := s.Eval(context.Background(), "var x any = Pod{}; _ = x.(fmt.Stringer)")
+	if want := "interface conversion: main.Pod is not fmt.Stringer"; err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("error %v, want %q", err, want)
+	}
+	// A statement may still declare a variable named main.
+	if got := evalValues(t, s, "main := 3; main + 1"); got != "4" {
+		t.Errorf("main := 3; main + 1 = %q, want 4", got)
 	}
 }
 
