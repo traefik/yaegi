@@ -164,6 +164,13 @@ func NewSession(opts Options) (*Session, error) {
 	return s, nil
 }
 
+// isUnusedImport reports whether msg is the go/types error of an unused
+// import: `"P" imported and not used` or `"P" imported as N and not used`.
+func isUnusedImport(msg string) bool {
+	return strings.Contains(msg, "imported and not used") ||
+		strings.Contains(msg, "imported as ") && strings.HasSuffix(msg, " and not used")
+}
+
 // isEvalPkg reports whether p is a package of a Session.
 func isEvalPkg(p *types.Package) bool { return p.Path() == evalPath }
 
@@ -534,8 +541,11 @@ func (s *Session) check(fset *token.FileSet, f *ast.File, extra []types.Object, 
 		Sizes:    types.SizesFor("gc", runtime.GOARCH),
 		Error: func(err error) {
 			if te, ok := err.(types.Error); ok {
-				// The imports of earlier inputs are in every input.
-				if te.Soft && strings.Contains(te.Msg, "imported and not used") {
+				// The imports of earlier inputs are in every input. go/types
+				// says "imported as N and not used" for a named import, and
+				// for a path whose last element is not the package name
+				// (math/rand/v2).
+				if te.Soft && isUnusedImport(te.Msg) {
 					return
 				}
 				// The variables of the top level become globals, and a

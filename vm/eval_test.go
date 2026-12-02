@@ -85,6 +85,27 @@ func TestEvalInputs(t *testing.T) {
 	}
 }
 
+// TestEvalNamedImports checks that a named import, and a path whose last
+// element is not the package name, are accepted and do not make the next
+// inputs fail (issue #1764).
+func TestEvalNamedImports(t *testing.T) {
+	s := evalSession(t, new(bytes.Buffer))
+	steps := []struct{ src, want string }{
+		{`import str "strings"`, ""},
+		{"1 + 1", "2"},
+		{`import mrand "math/rand"`, ""},
+		{`import "math/rand/v2"`, ""},
+		{`str.ToUpper("ok")`, "OK"},
+		{"mrand.Intn(1) + rand.IntN(1)", "0"},
+		{"import (\n\t\"fmt\"\n\ts \"strings\"\n)\nfunc up(v string) string { return s.ToUpper(v) }\nfmt.Sprint(up(\"a\"))", "A"},
+	}
+	for _, st := range steps {
+		if got := evalValues(t, s, st.src); got != st.want {
+			t.Errorf("Eval(%q) = %q, want %q", st.src, got, st.want)
+		}
+	}
+}
+
 // TestEvalErrors checks the inputs that Eval refuses, and that the session
 // still works after them.
 func TestEvalErrors(t *testing.T) {
