@@ -451,6 +451,7 @@ func (s *Session) step(ctx context.Context, src string, imports map[string]strin
 		hs = s.prog.CreatePackage(holder, nil, nil, false)
 		s.m.evalInterp.Store(holder, true)
 	}
+	orderCalls(tp, files, info)
 	sp := s.prog.CreatePackage(tp, files, info, false)
 	sp.Build()
 	s.m.evalInterp.Store(tp, true)

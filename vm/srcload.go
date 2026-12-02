@@ -1445,6 +1445,7 @@ func loadSource(ctx context.Context, dir, limit, goPath, pkgPath string, limits 
 	}
 	for _, p := range l.order {
 		r.src = append(r.src, sourcePkg{fset: l.fset, types: p.types, files: p.files, info: p.info})
+		orderCalls(p.types, p.files, p.info)
 		sp := r.prog.CreatePackage(p.types, p.files, p.info, true)
 		r.pkgs = append(r.pkgs, sp)
 		if p.path == pkgPath {
