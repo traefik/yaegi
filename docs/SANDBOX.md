@@ -339,7 +339,8 @@ Design of `vm/budget.go`:
   (recoverable).
 - **Stack**: `Options.MaxStack` bounds the stack of each goroutine, and
   `MaxDepth` its depth. Recursion through native callbacks is bounded by
-  `MaxNest`. Past these limits, the host gets `ErrStackOverflow`.
+  `Options.MaxNest` (default 10000, sized for the stacks of gc: set it lower
+  where the Go stack is small, as on wasm). Past these limits, the host gets `ErrStackOverflow`.
 - **Load and init**: `vm.LoadContext` and `Options.LoadTimeout` bound the whole
   load. `Options.LoadLimits` refuses source that is too large, and the loader
   refuses known shapes of source whose types, constants or generic instances

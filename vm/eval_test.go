@@ -85,6 +85,30 @@ func TestEvalInputs(t *testing.T) {
 	}
 }
 
+// TestEvalMaxNest checks that Options.MaxNest bounds the nested runs of a
+// Session: a String method that fmt calls again and again stops with a
+// stack overflow (issue #1768).
+func TestEvalMaxNest(t *testing.T) {
+	src := "import \"fmt\"\ntype R int\nfunc (r R) String() string { if r == 0 { return \"0\" }; return fmt.Sprint(r-1) }"
+	for _, c := range []struct {
+		maxNest int
+		fails   bool
+	}{{0, false}, {50, true}, {200, false}} {
+		s, err := NewSession(Options{Unrestricted: true, MaxNest: c.maxNest})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := c.maxNest; want > 0 && s.m.MaxNest != want || want == 0 && s.m.MaxNest != DefaultMaxNest {
+			t.Errorf("MaxNest %d: machine MaxNest %d", c.maxNest, s.m.MaxNest)
+		}
+		evalValues(t, s, src)
+		_, err = s.Eval(context.Background(), "fmt.Sprint(R(100))")
+		if fails := err != nil && strings.Contains(err.Error(), "stack overflow"); fails != c.fails {
+			t.Errorf("MaxNest %d: error %v, want a stack overflow: %v", c.maxNest, err, c.fails)
+		}
+	}
+}
+
 // TestEvalErrors checks the inputs that Eval refuses, and that the session
 // still works after them.
 func TestEvalErrors(t *testing.T) {
