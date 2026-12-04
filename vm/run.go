@@ -301,6 +301,9 @@ func loadMain(opts RunOptions, pattern string, tm *Timings) (*Machine, *ssa.Pack
 	}
 	switch {
 	case opts.Restricted:
+		if err := checkMounts(opts.Mounts); err != nil {
+			return nil, nil, time.Time{}, &LoadError{Msg: err.Error()}
+		}
 		if err := checkSource(src, opts.UseUnsafe, opts.Exec != ExecRefused, false); err != nil {
 			return nil, nil, time.Time{}, &LoadError{Msg: err.Error()}
 		}

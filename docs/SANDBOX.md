@@ -217,6 +217,11 @@ plugin reaches only the directories that the host lists (`vm/mount.go`,
 
 - each `vm.Mount` is a directory, seen by the plugin at its own path, and
   `ReadOnly` refuses the writes;
+- the mounts are opened when the plugin is loaded, before its code runs, and
+  a mount inside another one (or the same directory twice) fails the load:
+  with nested mounts, a symbolic link of the outer mount would reach the
+  files of the inner one under the rules of the outer one
+  (`TestMountsNested`, `TestMountsOpenAtLoad`);
 - the functions that take a path find the mount of the path and act through
   the `os.Root` of the mount, so `..`, a symbolic link and a change of the tree
   during the call cannot leave it: `os` (open, stat, read and write, mkdir,
