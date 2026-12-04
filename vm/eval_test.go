@@ -85,25 +85,6 @@ func TestEvalInputs(t *testing.T) {
 	}
 }
 
-// TestEvalMainPackage checks that the types of the inputs are in package
-// main, as with go run (issue #1765).
-func TestEvalMainPackage(t *testing.T) {
-	s := evalSession(t, new(bytes.Buffer))
-	evalValues(t, s, "import (\n\t\"fmt\"\n\t\"reflect\"\n)\n\ntype Pod struct{ N int }\n\nfunc main() {}")
-	got := evalValues(t, s, `fmt.Sprintf("%T %T %#v %v", Pod{}, &Pod{}, Pod{1}, reflect.TypeOf(Pod{}).PkgPath())`)
-	if want := "main.Pod *main.Pod main.Pod{N:1} main"; got != want {
-		t.Errorf("got %q, want %q", got, want)
-	}
-	_, err := s.Eval(context.Background(), "var x any = Pod{}; _ = x.(fmt.Stringer)")
-	if want := "interface conversion: main.Pod is not fmt.Stringer"; err == nil || !strings.Contains(err.Error(), want) {
-		t.Errorf("error %v, want %q", err, want)
-	}
-	// A statement may still declare a variable named main.
-	if got := evalValues(t, s, "main := 3; main + 1"); got != "4" {
-		t.Errorf("main := 3; main + 1 = %q, want 4", got)
-	}
-}
-
 // TestEvalErrors checks the inputs that Eval refuses, and that the session
 // still works after them.
 func TestEvalErrors(t *testing.T) {

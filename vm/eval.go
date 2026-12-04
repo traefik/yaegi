@@ -62,9 +62,18 @@ var ErrIncomplete = errors.New("incomplete input")
 // evalPath and evalName are the import path and the name of the packages
 // of a Session (see above). They are "main", as for a program run with go
 // run: %T, %v, reflect and panics report main.T for a type T of an input.
+//
+// evalCheckName is the name of a package while go/types checks it, and so
+// the name in the package clause of a generated file. In a package named
+// main, go/types refuses any declaration of main that is not a function
+// without parameters, results and type parameters, and an input may
+// declare any main (var main = 3). Session.check sets evalName once the
+// input is checked: the type checker does not print the name of the
+// package that it checks.
 const (
-	evalPath = "main"
-	evalName = "main"
+	evalPath      = "main"
+	evalName      = "main"
+	evalCheckName = "repl"
 )
 
 // The names that a Session generates. They start with _eval, which a user
@@ -389,7 +398,7 @@ func lineDirective(src string, off int) string {
 // declarations decls, and the statements stmts in the function _eval_run.
 func genFile(src string, imports map[string]string, decls, stmts []chunk) string {
 	var b strings.Builder
-	b.WriteString("package " + evalName + "\n")
+	b.WriteString("package " + evalCheckName + "\n")
 	names := make([]string, 0, len(imports))
 	for name := range imports {
 		names = append(names, name)
@@ -524,7 +533,7 @@ func (s *Session) check(fset *token.FileSet, f *ast.File, extra []types.Object, 
 	for _, obj := range extra {
 		scope[obj.Name()] = obj
 	}
-	tp = types.NewPackage(evalPath, evalName)
+	tp = types.NewPackage(evalPath, evalCheckName)
 	for _, obj := range scope {
 		tp.Scope().Insert(obj)
 	}
@@ -551,7 +560,7 @@ func (s *Session) check(fset *token.FileSet, f *ast.File, extra []types.Object, 
 				// go/types compares the packages by pointer here, not by
 				// path as for the other unexported names: a struct literal
 				// without keys of a type of an earlier input is valid.
-				if strings.Contains(te.Msg, "implicit assignment to unexported field") && strings.Contains(te.Msg, " struct literal of type "+evalPath+".") {
+				if strings.Contains(te.Msg, "implicit assignment to unexported field") && strings.Contains(te.Msg, " struct literal of type "+evalName+".") {
 					return
 				}
 			}
@@ -571,6 +580,7 @@ func (s *Session) check(fset *token.FileSet, f *ast.File, extra []types.Object, 
 	if len(errs) > 0 {
 		return nil, nil, &LoadError{Msg: errors.Join(errs...).Error()}
 	}
+	tp.SetName(evalName)
 	return tp, info, nil
 }
 
@@ -782,7 +792,7 @@ func (s *Session) Sprint(ctx context.Context) (str string, err error) {
 		names = append(names, v.Name())
 		extra[i] = v
 	}
-	gen := "package " + evalName + "\nimport _eval_fmt \"fmt\"\nfunc _eval_sprint() string { return _eval_fmt.Sprintln(" + strings.Join(names, ", ") + ") }\n"
+	gen := "package " + evalCheckName + "\nimport _eval_fmt \"fmt\"\nfunc _eval_sprint() string { return _eval_fmt.Sprintln(" + strings.Join(names, ", ") + ") }\n"
 	fset := s.prog.Fset
 	f, err := parser.ParseFile(fset, evalFileName, gen, 0)
 	if err != nil {
