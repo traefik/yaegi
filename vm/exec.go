@@ -46,7 +46,11 @@ type ctx struct {
 	// keeps the innermost context of a goroutine). nil: the context starts
 	// a goroutine or a call from the host; kind tells which one.
 	parent *ctx
-	kind   ctxKind
+	// root is the first context of the goroutine when parent is not nil
+	// (rootCtx): kept here, because a panic that unwinds many nested runs
+	// asks for it at each of them.
+	root *ctx
+	kind ctxKind
 	// native: parent called native code that called back into the VM
 	// (else this context runs a deferred call of parent). unwinding: the
 	// deferred call runs during a panic or a Goexit of parent. The GC walk
@@ -229,6 +233,7 @@ func (m *Machine) callCtx(fn *Func, args []Value, env []Value, p *panicState, ho
 		cx.nestIn(outer)
 		if outer.m == m {
 			cx.parent, cx.native = outer, true // the stack walks go on below (callers.go)
+			cx.root = outer.rootCtx()
 		}
 	}
 	cx.hostGoexit = hostGoexit
@@ -309,6 +314,7 @@ func getCtx(m *Machine, p *panicState) *ctx {
 	cx.fitStack()
 	cx.frames, cx.defers = cx.frames[:0], cx.defers[:0]
 	cx.parent, cx.kind, cx.ptrace, cx.unwound, cx.esc = nil, ctxNative, nil, cx.unwound[:0], escape{}
+	cx.root = nil
 	cx.native, cx.unwinding, cx.aotNest = false, false, 0
 	cx.acct, cx.owned, cx.slice, cx.chunk, cx.rateEnd, cx.inst = nil, nil, 0, 0, 0, nil
 	return cx
@@ -323,6 +329,7 @@ func putCtx(cx *ctx) {
 	cx.hw = 0
 	clear(cx.defers[:cap(cx.defers)])
 	cx.m, cx.fn, cx.panic, cx.gs, cx.parent = nil, nil, nil, nil, nil
+	cx.root = nil
 	cx.acct, cx.owned, cx.inst = nil, nil, nil
 	ctxPool.Put(cx)
 }
@@ -738,6 +745,7 @@ func (cx *ctx) runDefers(depth int, p *panicState, unwinding bool) (recovered bo
 				sub = &ctx{m: cx.m, stack: make([]Value, 256), panic: p}
 			}
 			sub.parent, sub.unwinding = cx, unwinding
+			sub.root = cx.rootCtx()
 			// The deferred call runs under the Go frames of this ctx: it
 			// continues its depth and its budget.
 			sub.nestIn(cx)

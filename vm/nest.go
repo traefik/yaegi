@@ -33,11 +33,11 @@ import (
 // TestNestStackCost on linux/amd64, 10000 nested runs use at most 64 MB of
 // Go stack through strings.Map or a String method called by fmt (3.4 to
 // 6.7 KB per run), 32 MB through sort.Slice or deferred calls, 32 MB on
-// linux/386, and twice as much with -race. This is far below the stack
-// limit of gc (1 GB, 250 MB on 32-bit platforms): the native code between
-// two runs may use up to 25 KB of stack before the limit is at risk. A
-// recursion that goes this deep through native callbacks is very rare in
-// real code.
+// linux/386, and twice as much with -race. This is far below the largest
+// stack of gc (512 MiB, 128 MiB on 32-bit platforms, see stackGuardMax):
+// the native code between two runs may use up to 12 KB of stack before
+// the limit is at risk. A recursion that goes this deep through native
+// callbacks is very rare in real code.
 //
 // A larger MaxNest is not safe by its count alone: 100000 runs through a
 // String method need more than the 512 MiB that a stack of gc can reach.

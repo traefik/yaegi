@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // maxNestSrc declares the two ways to nest runs that the tests of
@@ -200,5 +201,52 @@ func TestNestStackGuard(t *testing.T) {
 	runs, err := strconv.Atoi(evalValues(t, s, "runs"))
 	if err != nil || runs < 100 || runs >= DefaultMaxNest/2 {
 		t.Errorf("%d nested runs (%v) before the guard, want 100 to %d", runs, err, DefaultMaxNest/2)
+	}
+}
+
+// TestNestUnwindLinear checks that the time to unwind a goroutine stopped
+// with ErrStackOverflow grows as the number of nested runs. Each nested run
+// asked for the first context of the goroutine by a walk of all the
+// contexts below it (rootCtx): 20000 runs took 3.5 s where 5000 took 0.2 s,
+// and neither Budget nor the context of the call bounds this time.
+func TestNestUnwindLinear(t *testing.T) {
+	if testing.Short() {
+		t.Skip("timing")
+	}
+	unwind := func(maxNest int) time.Duration {
+		best := time.Duration(math.MaxInt64)
+		for range 3 {
+			s, err := NewSession(Options{Unrestricted: true, MaxNest: maxNest})
+			if err != nil {
+				t.Fatal(err)
+			}
+			evalValues(t, s, maxNestSrc)
+			start := time.Now()
+			if _, err := s.Eval(context.Background(), "Nest(1000000)"); !errors.Is(err, ErrStackOverflow) {
+				t.Fatalf("MaxNest %d: error %v, want %v", maxNest, err, ErrStackOverflow)
+			}
+			best = min(best, time.Since(start))
+		}
+		return best
+	}
+	small, large := unwind(MaxNestLimit/8), unwind(MaxNestLimit)
+	// 8 times the runs: about 8 times the time, 64 times with the walk.
+	if large > 25*small {
+		t.Errorf("unwinding %d nested runs took %v, %d took %v: more than 25 times", MaxNestLimit, large, MaxNestLimit/8, small)
+	}
+}
+
+// TestStackGuardMargin checks the part of the stack that the guard leaves
+// free: 1/128 of a large stack, at least 64 KiB, and half of a small one.
+func TestStackGuardMargin(t *testing.T) {
+	for largest, want := range map[uintptr]uintptr{
+		512 << 20: 4 << 20,
+		8 << 20:   64 << 10,
+		256 << 10: 64 << 10,
+		64 << 10:  32 << 10,
+	} {
+		if got := stackGuardMargin(largest); got != want {
+			t.Errorf("stackGuardMargin(%d) = %d, want %d", largest, got, want)
+		}
 	}
 }

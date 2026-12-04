@@ -56,7 +56,17 @@ func setStackGuard() {
 	debug.SetMaxStack(limit)
 	limit = min(max(limit, 1), 2*defaultMaxStack)
 	largest := uintptr(1) << (bits.Len(uint(limit)) - 1) // the largest stack: a power of two
-	stackGuardMax.Store(largest / 128 * 127)
+	stackGuardMax.Store(largest - stackGuardMargin(largest))
+}
+
+// stackGuardMargin is the part of the largest stack that stackGuardMax
+// leaves free: 1/128, and at least 64 KiB, because one nested run uses up
+// to 13 KB (see DefaultMaxNest). With a limit of the host of 256 KiB, 1/128
+// was 2 KiB and a nested run still ended the process. A stack smaller than
+// twice that margin keeps half of it.
+func stackGuardMargin(largest uintptr) uintptr {
+	const minMargin = 64 << 10
+	return min(max(largest/128, minMargin), largest/2)
 }
 
 // stackGuardOK is false when the stack bounds read from the goroutine
