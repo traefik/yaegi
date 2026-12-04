@@ -64,7 +64,7 @@ func TestEvalInputs(t *testing.T) {
 		// reflect imported after the first input sees the program's types.
 		{`import "reflect"`, ""},
 		{"type T struct{ A int }; func (T) M() int { return 5 }", ""},
-		{`v := reflect.ValueOf(T{}); v.Type().String() + " " + fmt.Sprint(v.NumMethod(), v.MethodByName("M").Call(nil)[0].Int())`, "repl.T 1 5"},
+		{`v := reflect.ValueOf(T{}); v.Type().String() + " " + fmt.Sprint(v.NumMethod(), v.MethodByName("M").Call(nil)[0].Int())`, "main.T 1 5"},
 		{`import "strconv"; strconv.Atoi("12")`, "12 <nil>"},
 		// A goroutine and a channel.
 		{"ch := make(chan int, 1)\ngo func() { ch <- 7 }()\n<-ch", "7"},
