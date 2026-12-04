@@ -227,7 +227,8 @@ boundary.
 
 This work touches traefik/traefik and needs the maintainers' approval.
 
-- [ ] Reloads in the adapter, with the yaegi model: one
+- [ ] Reloads in the adapter, with the yaegi model
+  ([docs/RELOAD.md](docs/RELOAD.md)): one
   `Plugin` per plugin for the life of the process, `CreateConfig` and `New`
   at each new configuration, `Close` at shutdown, and a warning for the
   goroutines that a `New` left (`host.Leaks`).

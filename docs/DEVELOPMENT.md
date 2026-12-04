@@ -186,3 +186,68 @@ of its release CI, and load with `StaleAOTFallback`.
 
 Each Go release is supported with its default `GOEXPERIMENT`: a build that
 flips `jsonv2` stops, since the generated data is for the default.
+
+## AOT copies
+
+`cmd/aotgen` copies a library and rewrites its use of `reflect` against the
+reflect twin (`vreflect`). `scripts/aotgen.sh` builds it and runs it on the
+targets of yaegi v2 (the list is in the script), offline, with the `go`
+command in use:
+
+```bash
+sh scripts/aotgen.sh                  # aot/go1_NN/, aot/go1_NN/REPORT.txt and natsyms/ for the release of the go command
+go build -o bin/aotgen ./cmd/aotgen
+bin/aotgen [flags] importpath...      # other targets
+```
+
+Run the script once with the toolchain of each Go release of the window.
+To add a library: have it in `go.mod` and in the module cache, add its
+target to the script, write `testdata/aot/<name>.go` (a `package main` with
+`//aot:lib <import path>`), and read its block in `aot/go1_NN/REPORT.txt`.
+
+| Flag | Default | Role |
+|---|---|---|
+| `-o` | `aot` | directory of the AOT copies |
+| `-native-out` | `natsyms` | directory of the native symbol tables of the non-standard targets |
+| `-native` | `true` | also generate these native tables |
+| `-report` | `<o>/REPORT.txt` | report per package |
+| `-keep` | | packages kept native even if they use reflect |
+| `-allow-fail` | | targets allowed not to build (aotgen fails when another one does not) |
+| `-nobuild` | `false` | do not build the copies |
+| `-clean` | `true` | empty the output directories first |
+
+**Build variants.** A copy has the files that the build of the generation
+selects (`GOOS`, `GOARCH`, `GOEXPERIMENT`). When the source package has
+files for other builds that aotgen cannot copy, it writes
+`aotgen_guard.go`: it has the constraint of these builds and does not
+compile there, with a message that names the missing files. To fix it, run
+`scripts/aotgen.sh` with the `GOOS`, `GOARCH` and `GOEXPERIMENT` of the
+build that failed. The copies of `encoding/json` have such a guard for the
+non-default value of `jsonv2`.
+
+**Version check of the non-standard copies.** A copy of a third-party
+library comes from one version: the one in the `go.mod` of yaegi v2. A
+plugin may vendor another version or a fork. aotgen records in each
+registration the module, its version and a hash of the sources the copy
+stands for. At load, a package keeps its copy only when the plugin has the
+same module at exactly the same version, not replaced, with the same
+sources (`vm/aotsource.go`). Otherwise the package is interpreted from the
+sources of the plugin, and `Machine.AOTFallback` gives the reason.
+`TestAOTFallback` (`cmd/aotcheck`) runs the programs of `testdata/aot/`
+this way.
+
+**Copies in the module graph of a host.** A copy often keeps packages of
+its own module native. When a host requires a newer version of that module,
+Go builds these native packages at the version of the host, and the copy
+can stop compiling. `cmd/hostgraph` checks this against a snapshot of the
+`go.mod` of Traefik (`testdata/hostgraph/`):
+
+```bash
+go run ./cmd/hostgraph                # offline, also run by go test
+go run ./cmd/hostgraph -build         # network: builds aot/all with the requirements of the snapshot
+go run ./cmd/hostgraph -update        # network: refreshes the snapshot from traefik/traefik
+go run ./cmd/hostgraph -hostversions  # offline: the module@version that the snapshot requires higher
+```
+
+To fix a failure: `go get module@version` in yaegi v2, then
+`sh scripts/aotgen.sh` with each Go release of the window.

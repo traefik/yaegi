@@ -6,7 +6,7 @@ import (
 	"unsafe"
 )
 
-// Uses of package unsafe the VM emulates.
+// Uses of package unsafe the VM emulates (docs/UNSAFE.md).
 
 type Point struct {
 	X, Y int64

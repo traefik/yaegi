@@ -380,7 +380,10 @@ riscv64), darwin (amd64, arm64), windows (amd64, arm64, 386), freebsd
 
 Each line is a number of tests or programs that give the result of Go.
 "yaegi v0" is yaegi v0.16.1. An empty cell means not measured. The method
-and the full results are in the linked documents.
+and the results per test are in the linked documents, except for the last
+two lines of the plugin table (the reflect libraries and the native
+boundary): the repository has their programs and the way to run them, not
+the results of the run.
 
 ### Language and standard library
 
@@ -399,7 +402,7 @@ and the full results are in the linked documents.
   2343 of 2457 tests. CI fails when one of them stops passing.
 - The test programs of yaegi v0 are `_test/*.go` of branch `master`,
   copied in `tests/yaegi/` ([docs/conformance](docs/conformance/README.md),
-  measured again on 17 November 2026). Two of the 8 failures print
+  measured on 25 October 2026). Two of the 8 failures print
   `main.T` like `go run`: their expected `int` is a limit of yaegi v0.
 - The standard library tests are the external tests of fmt, sort, slices,
   maps, io, bufio, bytes, strings, strconv, errors, encoding/json,
@@ -414,7 +417,7 @@ and the full results are in the linked documents.
 | 93 real Traefik middlewares, same output as the native binary | 88 | 88 | 88 |
 | 93 real Traefik middlewares, same output as yaegi v0 | | 91 | 90 |
 | 84 programs that copy what plugins do, same output as `go run` | 37 | 76 | 76 |
-| 25 common reflect libraries, same output as `go run` | 1 | | 24 |
+| 25 common reflect libraries, one program each, same output as `go run` | 1 | | 24 |
 | Native boundary: probes that give the output of `go run` (1984) | | 1487 | 1657 |
 
 - The catalog is the public middlewares of the Traefik plugin catalog
@@ -426,11 +429,16 @@ and the full results are in the linked documents.
   written as a string, fixed since).
 - The 84 programs are in [compare/yaegi](compare/yaegi/README.md) (unsafe,
   reflect, third-party libraries, recent language features; measured again
-  on 17 November 2026). The reflect libraries are the programs of
-  `testdata/aot/`, checked by `go run ./cmd/aotcheck`.
+  on 17 November 2026).
+- The reflect libraries are standard library packages (encoding/json, fmt,
+  text/template...) and third-party libraries (yaml, toml, mapstructure,
+  validator...), with one program per library. These programs are in
+  `testdata/aot/`, which now has 35 programs: the others are regression
+  tests added since. `go run ./cmd/aotcheck` runs the 35.
 - The native boundary is every place where the standard library looks at
   the type or the methods of a value ([docs/BOUNDARY.md](docs/BOUNDARY.md),
-  Go 1.26).
+  Go 1.26). `TestBoundary` (`cmd/runtests`) runs the probes, and the ones
+  that do not give the output of Go are in `testdata/boundary/known.tsv`.
 
 ## Benchmarks
 
@@ -500,8 +508,10 @@ Measured on linux/amd64 on 23 October 2026 with the plugins of the catalog:
 | Document | Content |
 |---|---|
 | [docs/SANDBOX.md](docs/SANDBOX.md) | the guard rails and their limits |
+| [docs/RELOAD.md](docs/RELOAD.md) | how a host reloads plugins: one `Plugin` for the life of the process, `New` at each reload, the leak check, shutdown |
+| [docs/UNSAFE.md](docs/UNSAFE.md) | what `unsafe` does with `Options.UseUnsafe`: what works, the checks, what cannot work |
 | [docs/BOUNDARY.md](docs/BOUNDARY.md) | every place where the standard library looks at the type or the methods of a value, with its test |
-| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | layout, build and test, CI, following a new Go release |
+| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | layout, build and test, CI, following a new Go release, generating the AOT copies |
 | [TODO.md](TODO.md) | open work, by priority |
 
 ## Contributing

@@ -22,7 +22,10 @@ darwin/arm64, Go 1.26.10. Programs with the same output as `go run`:
 | Total | 84 | 37 | 76 | 76 |
 
 The status of each program is in
-[results/STATUS-2026-11-17.txt](results/STATUS-2026-11-17.txt).
+[results/STATUS-2026-11-17.txt](results/STATUS-2026-11-17.txt). The file
+has 85 lines: the extra one is `hello`, the program of the startup time,
+which is in no area and passes everywhere, so the file counts 38, 77 and
+77 OK.
 
 The programs that yaegi v2 does not pass, the same in both modes:
 

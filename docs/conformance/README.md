@@ -22,5 +22,6 @@ Two sets of results:
   cannot create named types), and yaegi itself skips these two programs in
   its consistency test with `go run`. yaegi v2 counts them as failures because
   the runner compares with the `Output:` comment. They passed before the
-  program's own reflect calls used the VM reflect (19 October 2026): master
-  `Output:` went from 860 to 858 / 868 for this reason only.
+  program's own reflect calls used the VM reflect (19 October 2026). They
+  are two of the 8 failures of master `Output:` in `summary.txt`
+  (860 / 868).

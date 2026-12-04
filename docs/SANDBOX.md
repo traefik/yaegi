@@ -59,7 +59,7 @@ Traefik) from the plugins it runs, and what it does not do. The open work is in
   - writes to the variables of the standard library and to the objects they
     reach are refused (see "Host memory").
 - **`Options.UseUnsafe`**: `unsafe` is emulated on the values of the VM
- , and `syscall` and `golang.org/x/sys/unix` give a
+  ([UNSAFE.md](UNSAFE.md)), and `syscall` and `golang.org/x/sys/unix` give a
   read-only subset (see "The `syscall` subset").
 - **`Options.Unrestricted`** lifts the load-time refusals and gives the plugin
   the environment of the process. `os.Exit` and `log.Fatal` still panic.
@@ -360,7 +360,7 @@ Design of `vm/budget.go`:
   grow exponentially (`vm/loadbomb.go`, `vm/loadinst.go`). Only one load at a
   time runs per plugin.
 - **Close**: `Plugin.Close` stops every goroutine of the plugin at its next
-  blocking point (`vm/close.go`).
+  blocking point (`vm/close.go`, [RELOAD.md](RELOAD.md)).
 
 Native code is never stopped in the middle: Go cannot preempt a goroutine from
 the outside. The budget counts VM steps, not native work.

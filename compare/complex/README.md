@@ -75,7 +75,8 @@ output of the native build for 13 of them, in VM mode and in AOT mode:
 protobuf, grpc, openai, anthropic, expr, cel, goja, aws, jose, graphql,
 html, zap and cbor.
 
-The 7 others are refused at load time. Six import a package that the rules
-of Traefik plugins refuse: `os/exec` (k8s, opa, otel, lua, redis) or
-`expvar` (prometheus). With `-vmexec mock`, k8s, opa and otel give the
-output of the native build. wazero was not measured in this run.
+Six of the 7 others are refused at load time: they import a package that
+the rules of Traefik plugins refuse, `os/exec` (k8s, opa, otel, lua, redis)
+or `expvar` (prometheus). With `-vmexec mock`, k8s, opa and otel give the
+output of the native build. The seventh, wazero, was not measured in this
+run.
