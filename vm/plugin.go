@@ -1137,6 +1137,7 @@ func loadImpl(ctx context.Context, opts *Options, pkgPath string) (p *Plugin, er
 	}
 	setLoadPhase(ctx, phaseBuild)
 	t1 := time.Now()
+	orderCallsPkgs(pkgs)
 	var prog *ssa.Program
 	var spkgs []*ssa.Package
 	if allSyntax {
@@ -1752,6 +1753,7 @@ func (p *Plugin) loadCached(ctx context.Context, dir string, opts *Options) (q *
 	if err := createStdImports(p.M.prog, tp); err != nil {
 		return nil, err
 	}
+	orderCalls(tp, files, info)
 	sp := p.M.prog.CreatePackage(tp, files, info, false)
 	sp.Build()
 	dropSyntax(csrc) // after the checks and the build (shrink.go)
