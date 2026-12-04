@@ -725,9 +725,9 @@ func pointerFree(t types.Type) bool {
 }
 
 // plainLHS reports whether e, on the left of an assignment, makes no call
-// and no receive, and gc reads its operands after the calls. gc takes the
-// address of the key of a map, as in ifaceOK, but for the keys that the
-// runtime gets by value: integers of 32 or 64 bits, pointers and strings.
+// and no receive, and gc reads its operands after the calls. For the key
+// of a map, it depends on the runtime function that gc calls (mapfast and
+// mapKeyTemp of cmd/compile): see keyClass.
 func (o *callOrder) plainLHS(e ast.Expr) bool {
 	x, ok := ast.Unparen(e).(*ast.IndexExpr)
 	if !ok || !o.isMap(x.X) {
@@ -741,20 +741,161 @@ func (o *callOrder) plainLHS(e ast.Expr) bool {
 	if !ok {
 		return false
 	}
-	byValue := false
-	switch u := m.Key().Underlying().(type) {
-	case *types.Pointer:
-		byValue = true
-	case *types.Basic:
-		switch u.Kind() {
-		case types.Int, types.Int32, types.Int64, types.Uint, types.Uint32, types.Uint64, types.Uintptr, types.String:
-			byValue = true
+	switch keyClass(m) {
+	case keyDirect:
+	case keyAddr:
+		if !o.static(x.Index) && !(o.inMemory(x.Index) && types.Identical(kt, m.Key())) {
+			return false
+		}
+	default:
+		if !o.static(x.Index) {
+			return false
 		}
 	}
-	if !byValue && !o.static(x.Index) && !(o.inMemory(x.Index) && types.Identical(kt, m.Key())) {
-		return false
-	}
 	return o.plain(x.X, nil) && o.plain(x.Index, m.Key())
+}
+
+// How gc passes the key of a map to the runtime in an assignment.
+const (
+	// keyCopy: gc copies the key at once (a struct or an array that a fast
+	// function gets as an integer or a string), or the class is not known
+	// (a type parameter).
+	keyCopy = iota
+	// keyDirect: a fast function gets the key by value, gc reads it after
+	// the calls.
+	keyDirect
+	// keyAddr: the runtime gets the address of the key, gc copies the key
+	// at once when it is not a variable in memory.
+	keyAddr
+)
+
+// mapMaxElemBytes is abi.MapMaxElemBytes: with a larger element, gc uses
+// no fast function.
+const mapMaxElemBytes = 128
+
+// keyClass returns how gc passes a key of the map type m. The fast
+// functions are for the keys compared as 4 or 8 bytes of memory and for
+// strings.
+func keyClass(m *types.Map) int {
+	key, elem := m.Key(), m.Elem()
+	if hasTypeParam(key) || hasTypeParam(elem) {
+		return keyCopy
+	}
+	if gcSizes.Sizeof(elem) > mapMaxElemBytes {
+		return keyAddr
+	}
+	switch keyAlg(key) {
+	case algString:
+		if isBasic(key, types.IsString) {
+			return keyDirect
+		}
+		return keyCopy
+	case algMem:
+		size := gcSizes.Sizeof(key)
+		if size != 4 && size != 8 {
+			return keyAddr
+		}
+		if pointerFree(key) {
+			if isBasic(key, types.IsInteger) {
+				return keyDirect
+			}
+			return keyCopy
+		}
+		if size != gcSizes.Sizeof(types.Typ[types.Uintptr]) {
+			return keyAddr // two words with a pointer
+		}
+		if onePointer(key) {
+			return keyDirect
+		}
+		return keyCopy
+	}
+	return keyAddr
+}
+
+// The ways gc compares two values of a type, as far as keyClass needs them.
+const (
+	algOther  = iota // floats, interfaces, padded structs...
+	algMem           // as memory
+	algString        // as a string
+)
+
+// keyAlg is AlgType of cmd/compile for the type of a key.
+func keyAlg(t types.Type) int {
+	switch u := t.Underlying().(type) {
+	case *types.Basic:
+		switch {
+		case u.Info()&types.IsString != 0:
+			return algString
+		case u.Info()&(types.IsBoolean|types.IsInteger) != 0, u.Kind() == types.UnsafePointer:
+			return algMem
+		}
+	case *types.Pointer, *types.Chan:
+		return algMem
+	case *types.Array:
+		switch a := keyAlg(u.Elem()); {
+		case u.Len() == 1:
+			return a
+		case u.Len() == 0 || a == algMem:
+			return algMem
+		}
+	case *types.Struct:
+		n := u.NumFields()
+		if n == 1 && u.Field(0).Name() != "_" {
+			return keyAlg(u.Field(0).Type())
+		}
+		fields := make([]*types.Var, n)
+		for i := range n {
+			fields[i] = u.Field(i)
+		}
+		offs := gcSizes.Offsetsof(fields)
+		for i, f := range fields {
+			end := gcSizes.Sizeof(t)
+			if i+1 < n {
+				end = offs[i+1]
+			}
+			if f.Name() == "_" || keyAlg(f.Type()) != algMem || offs[i]+gcSizes.Sizeof(f.Type()) != end {
+				return algOther
+			}
+		}
+		return algMem
+	}
+	return algOther
+}
+
+// onePointer reports whether gc takes a value of type t as a pointer
+// (IsPtrShaped of cmd/compile, for the types that a key can have).
+func onePointer(t types.Type) bool {
+	switch u := t.Underlying().(type) {
+	case *types.Basic:
+		return u.Kind() == types.UnsafePointer
+	case *types.Pointer, *types.Chan:
+		return true
+	}
+	return false
+}
+
+func isBasic(t types.Type, info types.BasicInfo) bool {
+	b, ok := t.Underlying().(*types.Basic)
+	return ok && b.Info()&info != 0
+}
+
+// hasTypeParam reports whether the size or the comparison of t depends on
+// a type parameter.
+func hasTypeParam(t types.Type) bool {
+	if isTypeParam(t) {
+		return true
+	}
+	switch u := t.Underlying().(type) {
+	case *types.Array:
+		return hasTypeParam(u.Elem())
+	case *types.Struct:
+		for i := range u.NumFields() {
+			if hasTypeParam(u.Field(i).Type()) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (o *callOrder) isMap(e ast.Expr) bool {

@@ -478,6 +478,105 @@ func leftBoth() [8]int {
 }
 
 // a key that gc copies before the call
+// The key of a map on the left. gc copies at once a struct or an array
+// that a fast function of the runtime gets as an integer or a string, and
+// any key that is not a variable in memory when the runtime gets its
+// address (no fast function: a large element, or another kind of key).
+type (
+	key4   [4]byte
+	key8   [8]byte
+	keyS   struct{ S string }
+	keyP   struct{ P *int }
+	key3   [3]int
+	bigRec struct {
+		Name string
+		Data [17]int
+	}
+	chanKey chan int
+)
+
+func setKey4(p *key4) int         { p[0] = 5; return 1 }
+func setKey8(p *key8) int         { p[0] = 5; return 1 }
+func setKey32(p *Pair32) int      { p.A = 5; return 1 }
+func setKeyS(p *keyS) int         { p.S = "new"; return 1 }
+func setKeyP(p *keyP, q *int) int { p.P = q; return 1 }
+func setKey3(p *key3) int         { p[0] = 5; return 1 }
+func setKeyT(p *T) int            { p.X = 5; return 1 }
+func setKeyF(p *float64) int      { *p = 5; return 1 }
+
+func leftMapFast() string {
+	var x int
+	m4, k4 := map[key4]int{}, key4{}
+	m4[k4], x = 1, setKey4(&k4)
+	m8, k8 := map[key8]int{}, key8{}
+	m8[k8], x = 1, setKey8(&k8)
+	m32, k32 := map[Pair32]int{}, Pair32{}
+	m32[k32], x = 1, setKey32(&k32)
+	ms, ks := map[keyS]int{}, keyS{"old"}
+	ms[ks], x = 1, setKeyS(&ks)
+	mt, kt := map[T]int{}, T{}
+	mt[kt], x = 1, setKeyT(&kt)
+	_ = x
+	return fmt.Sprint(m4, m8, m32, ms, mt)
+}
+
+func leftMapPtr() (bool, bool) {
+	var x int
+	a, b := 1, 2
+	mp, kp := map[keyP]int{}, keyP{&a}
+	mp[kp], x = 1, setKeyP(&kp, &b)
+	_, okA := mp[keyP{&a}]
+	c1, c2 := make(chan int), make(chan int)
+	mc, c := map[chanKey]int{}, c1
+	mc[chanKey(c)], x = 1, func(p *chan int) int { *p = c2; return 1 }(&c)
+	_, ok1 := mc[c1]
+	_ = x
+	return okA, ok1
+}
+
+func leftMapSlow() string {
+	var x int
+	m3, k3 := map[key3]int{}, key3{}
+	m3[k3], x = 1, setKey3(&k3)
+	mf, kf := map[float64]int{}, 1.0
+	mf[kf], x = 1, setKeyF(&kf)
+	mf[kf+1], x = 2, setKeyF(&kf)
+	_ = x
+	return fmt.Sprint(m3, mf)
+}
+
+func leftMapBigElem() string {
+	var x int
+	ms, s := map[string]bigRec{}, "old"
+	ms["id:"+s], x = bigRec{}, func(p *string) int { *p = "new"; return 1 }(&s)
+	mi, k := map[int][129]byte{}, 0
+	mi[k+1], x = [129]byte{}, bumpN(&k)
+	mj, j := map[int][128]byte{}, 0
+	mj[j+1], x = [128]byte{}, bumpN(&j)
+	var keys []any
+	for key := range ms {
+		keys = append(keys, key)
+	}
+	for key := range mi {
+		keys = append(keys, key)
+	}
+	for key := range mj {
+		keys = append(keys, key)
+	}
+	_ = x
+	return fmt.Sprint(keys)
+}
+
+// A key of the type of a type parameter is left as it is: gc reads it
+// before the call for a key4 and after it for an int.
+func leftMapGen[K comparable](k K, set func(*K) int) map[K]int {
+	m := map[K]int{}
+	var x int
+	m[k], x = 1, set(&k)
+	_ = x
+	return m
+}
+
 func leftMapLit() map[Pair]int {
 	m := map[Pair]int{}
 	n := 1
@@ -601,4 +700,9 @@ func main() {
 	fmt.Println(leftCallFirst())
 	fmt.Println(leftBoth())
 	fmt.Println(leftMapLit())
+	fmt.Println(leftMapFast())
+	fmt.Println(leftMapPtr())
+	fmt.Println(leftMapSlow())
+	fmt.Println(leftMapBigElem())
+	fmt.Println(leftMapGen(key4{}, setKey4))
 }

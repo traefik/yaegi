@@ -246,6 +246,11 @@ func TestOrderCalls(t *testing.T) {
 		{"b, n := Big{}, 1; var x any; x, n = b, func() int { b.A = 1; return 1 }(); _ = x", same},
 		{"b, n := Big{}, 1; ok := false; ok, n = b == Big{1, 2, 0}, func() int { b.A = 1; return 1 }(); _ = ok", same},
 		{"m := map[Big]int{}; n, x := 1, 0; m[Big{n, n, 0}], x = 1, f(&n); _ = x", same},
+		// gc copies at once a key that a fast function gets as an integer,
+		// and any expression with a large element.
+		{"m := map[[4]byte]int{}; k, x := [4]byte{}, 0; m[k], x = 1, f(&x)", same},
+		{"m := map[struct{ S string }]int{}; k, x := struct{ S string }{}, 0; m[k], x = 1, f(&x)", same},
+		{"m := map[int][129]byte{}; n, x := 1, 0; m[n+1], x = [129]byte{}, f(&n); _ = x", same},
 		{"m := map[any]int{}; n, x := 1, 0; m[n], x = 1, f(&n); _ = x", same},
 		// A method value binds its receiver, a call on the left.
 		{"n, t := 1, T{}; a, b := t.M, f(&n); _, _ = a, b", same},
