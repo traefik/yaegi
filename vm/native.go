@@ -2930,9 +2930,12 @@ func (m *Machine) fromNativeS(rv reflect.Value, t types.Type, seen *natSeen) Val
 			rv = reflect.ValueOf(rv.Interface())
 		}
 	}
-	if a, ok := t.Underlying().(*types.Array); ok && !m.isNativeNamed(t) {
+	if a, ok := t.Underlying().(*types.Array); ok {
 		// a native array loaded into the VM ([1<<28]byte(s) of a []byte
-		// s, through a native pointer): one Value per element, bounded
+		// s, through a native pointer): one Value per element, bounded.
+		// A native named array too (a uuid.UUID field of a native
+		// struct): the VM holds it as []Value, as its zero value, else a
+		// copy of it (o := items[i].Owner) was an empty array.
 		if seen == nil {
 			seen = &natSeen{}
 		}
