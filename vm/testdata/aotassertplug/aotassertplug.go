@@ -122,6 +122,14 @@ func Refs() string {
 		em["e"] = json.RawMessage("5")
 		out += fmt.Sprintf(" %s %v %v %s %d %d", l, v, err, seen, len(em), aotassert.MapLen())
 	}
+	out += "\n"
+
+	// A pointer of the host and a pointer of the program to the same
+	// variable. With the copy the assertion to *json.RawMessage is true, but
+	// the two pointers are not the same key of a map, so == is false too.
+	hp := aotassert.RawPtr()
+	rp, _ := hp.(*json.RawMessage)
+	out += fmt.Sprintf("ptr %v %d", hp == any(rp), map[any]int{hp: 1}[hp])
 	return out + "\n"
 }
 

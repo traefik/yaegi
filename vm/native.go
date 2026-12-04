@@ -485,12 +485,30 @@ func (m *Machine) callNativeMethod(rv reflect.Value, name string, sig *types.Sig
 		all := append([]reflect.Value{rv}, in...)
 		m.realReflectArgs(mf.fn.Type(), all)
 		m.fitNativeArgs(mf.fn.Type(), 1, all[1:], regs, args)
-		return m.pack(callRV(mf.fn, all, sig.Variadic()), tupleTypes(sig.Results()))
+		return m.pack(m.twinResults(callRV(mf.fn, all, sig.Variadic())), tupleTypes(sig.Results()))
 	}
 	mv := rv.MethodByName(name)
 	m.realReflectArgs(mv.Type(), in)
 	m.fitNativeArgs(mv.Type(), 0, in, regs, args)
-	return m.pack(callRV(mv, in, sig.Variadic()), tupleTypes(sig.Results()))
+	return m.pack(m.twinResults(callRV(mv, in, sig.Variadic())), tupleTypes(sig.Results()))
+}
+
+// twinResults converts the results of a native method that are structs or
+// arrays of a type of the host to the type of the AOT copy of its package
+// that the program uses (twinRType). The VM keeps such a value as a native
+// value: with the host's type it was not equal to a value of the program,
+// and not the same key of a map. The other kinds become VM values, which
+// have no native type.
+func (m *Machine) twinResults(out []reflect.Value) []reflect.Value {
+	for i, o := range out {
+		if k := o.Kind(); k != reflect.Struct && k != reflect.Array {
+			continue
+		}
+		if tw := m.nativeRType(o.Type()).twin; tw != nil {
+			out[i] = o.Convert(tw.Native)
+		}
+	}
+	return out
 }
 
 // keepJSONResult, deferred by a native call of a json encoder with a keep

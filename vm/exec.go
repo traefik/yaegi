@@ -2156,6 +2156,9 @@ func (m *Machine) equalAcross(x, y *Iface) bool {
 	if y.T.Native != nil {
 		// Two native values: one of the host's type and one of the type of
 		// the AOT copy of its package (twinRType).
+		if x.T.Native.Kind() == reflect.Pointer {
+			return false // not the same key of a map either (twinKey)
+		}
 		switch {
 		case x.T.twin == y.T:
 		case y.T.twin == x.T:
@@ -2172,8 +2175,10 @@ func (m *Machine) equalAcross(x, y *Iface) bool {
 		return false
 	}
 	if ct := m.counterpart(y.T.T); ct != x.T.Native {
-		// The host's type and the program's type of the AOT copy.
-		if ct == nil || x.T.twin == nil || x.T.twin.Native != ct {
+		// The host's type and the program's type of the AOT copy. Two
+		// pointers stay different, as they are different keys of a map
+		// (twinKey).
+		if ct == nil || x.T.twin == nil || x.T.twin.Native != ct || ct.Kind() == reflect.Pointer {
 			return false
 		}
 		xv = xv.Convert(ct)
@@ -2308,7 +2313,13 @@ func (m *Machine) implements(rt *RType, it *types.Interface) bool {
 		for i := 0; i < it.NumMethods(); i++ {
 			fn := it.Method(i)
 			nm, ok := rt.Native.MethodByName(fn.Name())
-			if !ok || !m.nativeSigMatches(nm.Type, rt.Native.Kind() == reflect.Interface, fn.Type().(*types.Signature), true) {
+			// An interface of an AOT copy is not matched through the twins:
+			// native code of the copy takes the value as its interface,
+			// which the host's value does not implement (a method Level
+			// that returns the slog.Level of the host is not the Level of
+			// the slog.Leveler of the copy).
+			twin := fn.Pkg() == nil || m.modeOf(fn.Pkg().Path()) != ModeAOT
+			if !ok || !m.nativeSigMatches(nm.Type, rt.Native.Kind() == reflect.Interface, fn.Type().(*types.Signature), twin) {
 				// a value of another machine: the methods of its type
 				// (foreign.go)
 				if rt.fo == nil || !m.foreignHas(rt, fn) {

@@ -7,6 +7,8 @@ package aotassert
 import (
 	"encoding/asn1"
 	"encoding/json"
+	"encoding/xml"
+	"log/slog"
 	"strings"
 )
 
@@ -21,6 +23,7 @@ type V interface {
 	Num(n json.Number) json.Number
 	Enum(e asn1.Enumerated) asn1.Enumerated
 	Bits(b asn1.BitString) asn1.BitString
+	Name(n xml.Name) xml.Name
 }
 
 // C names unnamed types built from types of the copy, and a pointer.
@@ -32,6 +35,11 @@ type C interface {
 
 type T struct{}
 
+// Lv has the method of slog.Leveler, with the slog.Level of the host.
+type Lv struct{}
+
+func (Lv) Level() slog.Level { return slog.LevelWarn }
+
 func (T) M()                   {}
 func (T) Raw() json.RawMessage { return json.RawMessage("1") }
 
@@ -40,6 +48,7 @@ func (T) Echo(r json.RawMessage) json.RawMessage { r[0] = '['; return r }
 func (T) Num(n json.Number) json.Number          { return n + "1" }
 func (T) Enum(e asn1.Enumerated) asn1.Enumerated { return e + 1 }
 func (T) Bits(b asn1.BitString) asn1.BitString   { b.BitLength++; return b }
+func (T) Name(n xml.Name) xml.Name               { n.Local += "!"; return n }
 
 func (T) List() []json.RawMessage { return list }
 func (T) Ptr() *json.Decoder      { return json.NewDecoder(strings.NewReader(`{"a":1}`)) }
@@ -83,6 +92,7 @@ func Dec() any     { return json.NewDecoder(strings.NewReader("1")) }
 func SynErr() any  { return &json.SyntaxError{Offset: 3} }
 func Fn() any      { return func(r json.RawMessage) bool { return len(r) > 0 } }
 func Ch() any      { return make(chan json.RawMessage, 1) }
+func Lev() any     { return Lv{} }
 
 // What the host reads and writes in its variables.
 func RawVal() string     { return string(raw) }

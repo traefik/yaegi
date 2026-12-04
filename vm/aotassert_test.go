@@ -13,6 +13,7 @@ import (
 const (
 	aotAssertPath = "github.com/traefik/yaegi/v2/vm/testdata/aotassert"
 	aotAssertPlug = "github.com/traefik/yaegi/v2/vm/testdata/aotassertplug"
+	aotAssertCopy = "github.com/traefik/yaegi/v2/vm/testdata/aotassertcopy"
 )
 
 func init() {
@@ -22,7 +23,7 @@ func init() {
 		"Raw": aotassert.Raw, "RawPtr": aotassert.RawPtr, "RawPP": aotassert.RawPP, "RawList": aotassert.RawList,
 		"Map": aotassert.Map, "MapP": aotassert.MapP, "Enum": aotassert.Enum, "Num": aotassert.Num,
 		"OID": aotassert.OID, "Bits": aotassert.Bits, "Dec": aotassert.Dec, "SynErr": aotassert.SynErr,
-		"Fn": aotassert.Fn, "Ch": aotassert.Ch,
+		"Fn": aotassert.Fn, "Ch": aotassert.Ch, "Lev": aotassert.Lev,
 		"RawVal": aotassert.RawVal, "MapLen": aotassert.MapLen, "SetMap": aotassert.SetMap, "FillMapP": aotassert.FillMapP,
 	} {
 		fs[name] = reflect.ValueOf(f)
@@ -31,19 +32,25 @@ func init() {
 		Path:  aotAssertPath,
 		Funcs: fs,
 		Types: map[string]reflect.Type{
-			"A": reflect.TypeFor[aotassert.A](),
-			"B": reflect.TypeFor[aotassert.B](),
-			"C": reflect.TypeFor[aotassert.C](),
-			"V": reflect.TypeFor[aotassert.V](),
-			"T": reflect.TypeFor[aotassert.T](),
+			"A":  reflect.TypeFor[aotassert.A](),
+			"B":  reflect.TypeFor[aotassert.B](),
+			"C":  reflect.TypeFor[aotassert.C](),
+			"V":  reflect.TypeFor[aotassert.V](),
+			"T":  reflect.TypeFor[aotassert.T](),
+			"Lv": reflect.TypeFor[aotassert.Lv](),
 		},
 	})
 }
 
 func loadAOTAssert(tb testing.TB, aot bool) *vm.Plugin {
 	tb.Helper()
+	return loadAOTAssertPkg(tb, aot, aotAssertPlug)
+}
+
+func loadAOTAssertPkg(tb testing.TB, aot bool, pkg string) *vm.Plugin {
+	tb.Helper()
 	p, err := vm.Load(vm.Options{Dir: "..", AOT: aot,
-		Modes: map[string]vm.Mode{aotAssertPath: vm.ModeNative}}, aotAssertPlug)
+		Modes: map[string]vm.Mode{aotAssertPath: vm.ModeNative}}, pkg)
 	if err != nil {
 		tb.Fatal(err)
 	}
@@ -83,11 +90,13 @@ list true 2 [3 4]
 mapp true true
 dec true synerr true pp true fn true ch true
 C true [3 4] map[a:1] <nil> 9 5 5
+ptr true 1
 `,
 		true: `map false
 mapp false false
 dec false synerr false pp false fn false ch false
 C false
+ptr false 1
 `,
 	}
 	for _, aot := range []bool{false, true} {
@@ -95,10 +104,42 @@ C false
 		for fn, want := range map[string]string{"Values": values, "Refs": refs[aot]} {
 			res, err := p.Call(context.Background(), fn)
 			if err != nil {
-				t.Fatal(err)
+				t.Errorf("aot %v, %s: %v", aot, fn, err)
+				continue
 			}
 			if got, _ := res[0].Interface(); got != want {
 				t.Errorf("aot %v, %s: got\n%s\nwant\n%s", aot, fn, got, want)
+			}
+		}
+	}
+}
+
+// TestAOTAssertCopy is TestAOTAssertCopiedType for encoding/xml and
+// log/slog, which the program has as AOT copies in both modes.
+//
+// Name: a struct that a method of the host returns is a value of the
+// program's type. The VM keeps it as a native value, and with the host's
+// type it was not equal to a value of the program.
+//
+// Lev: a value of the host is not asserted to an interface of the copy
+// through a method that returns the host's type: native code of the copy
+// could not take it. An interface of the program with the same method is
+// implemented.
+func TestAOTAssertCopy(t *testing.T) {
+	want := map[string]string{
+		"Name": "name {a b!} true true 1 eq true true {a b!!}\n",
+		"Lev":  "lev false WARN\n",
+	}
+	for _, aot := range []bool{false, true} {
+		p := loadAOTAssertPkg(t, aot, aotAssertCopy)
+		for fn, want := range want {
+			res, err := p.Call(context.Background(), fn)
+			if err != nil {
+				t.Errorf("aot %v, %s: %v", aot, fn, err)
+				continue
+			}
+			if got, _ := res[0].Interface(); got != want {
+				t.Errorf("aot %v, %s: got %q, want %q", aot, fn, got, want)
 			}
 		}
 	}

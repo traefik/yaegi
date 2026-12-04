@@ -483,8 +483,10 @@ func (m *Machine) twinRType(t reflect.Type) *RType {
 // values: not pointers, maps, channels or funcs. A method of a native value
 // that has rt where the program has t can then be called from the program
 // (nativeSigMatches): an argument is converted to rt for the call
-// (fitNativeArgs), and a result is converted where native code of the copy
-// gets it (setNative).
+// (fitNativeArgs), a struct or an array in the results is converted to t
+// when the call returns (twinResults), and another result is converted
+// where native code of the copy gets it (setNative). An interface of an AOT
+// copy is never matched this way (implements).
 func (m *Machine) valueTwin(rt reflect.Type, t types.Type) bool {
 	switch rt.Kind() {
 	case reflect.Pointer, reflect.Map, reflect.Chan, reflect.Func, reflect.Interface, reflect.UnsafePointer:
