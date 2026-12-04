@@ -208,6 +208,9 @@ func (e *OptionError) Unwrap() error { return e.Err }
 //     MaxMemory, LoadTimeout), a negative MaxStack, and a zero or negative
 //     field of LoadLimits: the vm takes them as no limit (a nil LoadLimits
 //     is vm.DefaultLoadLimits, a zero MaxStack is vm.DefaultMaxStack);
+//   - a MaxNest above vm.MaxNestLimit, which the load refuses too: so many
+//     nested runs could overflow the Go stack (zero or negative is
+//     vm.DefaultMaxNest);
 //   - a zero or negative BudgetRate: Budget is then a total per call, and
 //     a long stream through the plugin dies after Budget steps;
 //   - a Sandbox with a zero or negative Budget or MaxGoroutines: the
@@ -290,6 +293,9 @@ func check(o vm.Options, copies bool, aotErr error) error {
 	}
 	if o.MaxStack < 0 {
 		bad("MaxStack", "MaxStack is negative: no bound on the stack of a goroutine")
+	}
+	if o.MaxNest > vm.MaxNestLimit {
+		bad("MaxNest", "MaxNest is %d, above vm.MaxNestLimit (%d): so many nested runs could overflow the Go stack, which ends the host", o.MaxNest, vm.MaxNestLimit)
 	}
 	if o.GoList {
 		bad("GoList", "GoList is on: go list runs the Go toolchain on the plugin, without LoadLimits nor the checks of the load bombs")

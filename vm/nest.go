@@ -33,12 +33,28 @@ import (
 // TestNestStackCost on linux/amd64, 10000 nested runs use at most 64 MB of
 // Go stack through strings.Map or a String method called by fmt (3.4 to
 // 6.7 KB per run), 32 MB through sort.Slice or deferred calls, 32 MB on
-// linux/386, and twice as much with -race. This is far below the stack
-// limit of gc (1 GB, 250 MB on 32-bit platforms): the native code between
-// two runs may use up to 25 KB of stack before the limit is at risk. A
-// recursion that goes this deep through native callbacks is very rare in
-// real code.
+// linux/386, and twice as much with -race. This is far below the largest
+// stack of gc (512 MiB, 128 MiB on 32-bit platforms, see stackGuardMax):
+// the native code between two runs may use up to 12 KB of stack before
+// the limit is at risk. A recursion that goes this deep through native
+// callbacks is very rare in real code.
+//
+// A larger MaxNest is not safe by its count alone: 100000 runs through a
+// String method need more than the 512 MiB that a stack of gc can reach.
+// So Options.MaxNest is bounded by MaxNestLimit (checkMaxNest), and nestIn
+// and NestAOT also stop the goroutine when its Go stack is almost full
+// (stackFull), whatever the count: Machine.MaxNest set by hand, native code
+// that uses much stack between two runs, or a host that lowered the limit
+// with runtime/debug.SetMaxStack.
 const DefaultMaxNest = 10000
+
+// checkMaxNest refuses an Options.MaxNest above MaxNestLimit.
+func (opts *Options) checkMaxNest() error {
+	if opts.MaxNest > MaxNestLimit {
+		return loadErrorf("vm: Options.MaxNest is %d, above MaxNestLimit (%d): so many nested runs could overflow the Go stack, which ends the host", opts.MaxNest, MaxNestLimit)
+	}
+	return nil
+}
 
 // gstate is the interpreter state of one goroutine. It lives in the ctx of
 // the outermost run (ctx.g), so registering a goroutine does not allocate.
@@ -219,7 +235,8 @@ func (cx *ctx) nestIn(outer *ctx) {
 		cx.useAcct(pend)
 	}
 	if cx.nest > cx.m.MaxNest || cx.maxFrames <= 0 ||
-		cx.m.MaxStack > 0 && int64(cx.regsBelow)*valueSize >= cx.m.MaxStack {
+		cx.m.MaxStack > 0 && int64(cx.regsBelow)*valueSize >= cx.m.MaxStack ||
+		stackFull() {
 		cx.overflow()
 	}
 }
@@ -251,7 +268,8 @@ type AOTNest struct{ cx *ctx }
 // ends (errors.Is on an error whose Unwrap() []error contains itself) grows
 // the Go stack until gc kills the process. Like a nested run, each such
 // call counts against MaxNest, and the goroutine stops with
-// ErrStackOverflow when the limit is reached. The caller must call Done
+// ErrStackOverflow when the limit is reached, or when the Go stack is
+// almost full (stackFull). The caller must call Done
 // when the call returns:
 //
 //	defer vm.NestAOT().Done()
@@ -263,7 +281,7 @@ func NestAOT() AOTNest {
 		return AOTNest{}
 	}
 	cx := gs.cur
-	if cx.nest+cx.aotNest >= cx.m.MaxNest {
+	if cx.nest+cx.aotNest >= cx.m.MaxNest || stackFull() {
 		cx.overflow()
 	}
 	cx.aotNest++

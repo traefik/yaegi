@@ -54,6 +54,7 @@ func TestCheck(t *testing.T) {
 		change func(o *vm.Options)
 	}{
 		{"MaxStack is negative", func(o *vm.Options) { o.MaxStack = -1 }},
+		{"MaxNest is", func(o *vm.Options) { o.MaxNest = vm.MaxNestLimit + 1 }},
 		{"Sandbox.Budget is 0", func(o *vm.Options) { o.Sandbox = &vm.Sandbox{MaxGoroutines: 10} }},
 		{"Sandbox.MaxGoroutines is 0", func(o *vm.Options) { o.Sandbox = &vm.Sandbox{Budget: 10} }},
 		{"Sandbox.Budget is 0 or negative", func(o *vm.Options) { o.Sandbox = &vm.Sandbox{Budget: -1, MaxGoroutines: 10} }},

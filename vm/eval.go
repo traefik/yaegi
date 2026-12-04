@@ -98,6 +98,9 @@ func NewSession(opts Options) (*Session, error) {
 	// With Options.StaleAOTFallback and copies that cannot run here, the
 	// session runs in default mode (aotGate); a Session has no notes: the
 	// host sees it with CheckAOT.
+	if err := opts.checkMaxNest(); err != nil {
+		return nil, err
+	}
 	var err error
 	opts.AOT, opts.Modes, _, err = aotGate(opts.hooks.hostGoVersion(), opts.AOT, opts.Modes, opts.AllowStaleAOT, opts.StaleAOTFallback)
 	if err != nil {

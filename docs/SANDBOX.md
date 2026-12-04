@@ -88,8 +88,8 @@ olric). `host.Options` sets it, with `Exec` set to `ExecMock` for `os/exec`.
 
 The zero `Options` set no limit, as Go has none: no `Budget`, no
 `BackgroundRate`, no `MaxGoroutines`, no `MaxMemory`, no `LoadTimeout`, and
-`PanicOnFatal` is off. Only `MaxDepth` (100000 frames) and `MaxStack` (1 GiB per
-goroutine) have a default.
+`PanicOnFatal` is off. Only `MaxDepth` (100000 frames), `MaxStack` (1 GiB per
+goroutine) and `MaxNest` (10000 nested runs per goroutine) have a default.
 
 A host that loads plugins it does not trust should use package `host`:
 `host.Options()` sets the limits, and `host.Check` (called by `host.Load`)
@@ -339,7 +339,16 @@ Design of `vm/budget.go`:
   (recoverable).
 - **Stack**: `Options.MaxStack` bounds the stack of each goroutine, and
   `MaxDepth` its depth. Recursion through native callbacks is bounded by
-  `MaxNest`. Past these limits, the host gets `ErrStackOverflow`.
+  `Options.MaxNest` (default 10000, sized for the stacks of gc: set it lower
+  where the Go stack is small, as on wasm). A deferred call is a nested run
+  too, so a low `MaxNest` also bounds plain Go code: with `MaxNest: 2`, a
+  function that calls itself in its own defer stops at the third level,
+  without any native callback. A nested run uses real Go stack (up to 6.7 KB,
+  twice as much with `-race`), and a Go stack that passes the limit of gc ends
+  the host: the load refuses a `MaxNest` above `vm.MaxNestLimit` (20000, and
+  10000 on 32-bit platforms and wasm: about half of the largest stack of gc),
+  as `host.Check` does, and a nested run also stops when the Go stack of its
+  goroutine is almost full. Past these limits, the host gets `ErrStackOverflow`.
 - **Load and init**: `vm.LoadContext` and `Options.LoadTimeout` bound the whole
   load. `Options.LoadLimits` refuses source that is too large, and the loader
   refuses known shapes of source whose types, constants or generic instances

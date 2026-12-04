@@ -542,6 +542,9 @@ func (cx *ctx) stackText(debugStack bool) string {
 
 // rootCtx returns the first context of the goroutine of cx.
 func (cx *ctx) rootCtx() *ctx {
+	if cx.root != nil {
+		return cx.root
+	}
 	r := cx
 	for r.parent != nil {
 		r = r.parent
