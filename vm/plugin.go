@@ -432,7 +432,16 @@ type Options struct {
 	// comparator) and deferred calls. Each one uses real Go stack, which
 	// MaxStack does not count. Past it, the goroutine stops with
 	// ErrStackOverflow. 0 (or less) means DefaultMaxNest, sized for the
-	// stacks of gc: set it lower where the Go stack is small (wasm).
+	// stacks of gc: set it lower where the Go stack is small (wasm). Load,
+	// LoadCached and NewSession refuse a value above MaxNestLimit (twice
+	// DefaultMaxNest, DefaultMaxNest on 32-bit platforms and wasm): a
+	// nested run uses up to 6.7 KB of Go stack (twice as much with -race),
+	// and more runs than that could pass the largest stack of gc (512 MiB,
+	// 128 MiB on 32-bit platforms), a fatal error that ends the host. A
+	// low value bounds plain Go code too: with MaxNest 2, a function that
+	// calls itself in its own defer stops at the third level. The limit is
+	// the one of the machine that runs the code: a plugin loaded with
+	// other Options (LoadCached) does not inherit it.
 	MaxNest int
 	// MaxGoroutines bounds the live goroutines of the plugin (go
 	// statements and iter.Pull sequences). Past it, the go statement panics
@@ -963,6 +972,9 @@ func loadImpl(ctx context.Context, opts *Options, pkgPath string) (p *Plugin, er
 			opts.hooks.loadStage("recovered")
 		}
 	}()
+	if err := opts.checkMaxNest(); err != nil {
+		return nil, err
+	}
 	var aotNote string
 	opts.AOT, opts.Modes, aotNote, err = aotGate(opts.hooks.hostGoVersion(), opts.AOT, opts.Modes, opts.AllowStaleAOT, opts.StaleAOTFallback)
 	if err != nil {
@@ -1606,6 +1618,10 @@ var cachedSeq atomic.Int64
 // version of the AOT copies as Load does (AllowStaleAOT, StaleAOTFallback),
 // and refuses the load bombs with the errors of Load (loadbomb.go).
 //
+// The new plugin has a machine of its own, with the limits of opts and not
+// those of p (Budget, MaxGoroutines, MaxMemory, MaxStack, MaxNest...): a
+// zero field is the default of Load, so opts must carry every limit again.
+//
 // It is not a way to reload a plugin (docs/RELOAD.md: one Plugin for the
 // life of the host, and New at each reload): the packages of each call stay
 // in the SSA program and the token.FileSet of p while p lives, also after
@@ -1629,6 +1645,9 @@ func (p *Plugin) loadCached(ctx context.Context, dir string, opts *Options) (q *
 	// The same version gate as Load (loadImpl): with stale AOT copies, the
 	// load is refused, or runs in default mode with a note when
 	// StaleAOTFallback is on. newMachine uses opts.AOT and opts.Modes.
+	if err := opts.checkMaxNest(); err != nil {
+		return nil, err
+	}
 	var aotNote string
 	opts.AOT, opts.Modes, aotNote, err = aotGate(opts.hooks.hostGoVersion(), opts.AOT, opts.Modes, opts.AllowStaleAOT, opts.StaleAOTFallback)
 	if err != nil {

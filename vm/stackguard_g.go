@@ -2,7 +2,20 @@
 
 package vm
 
-import "unsafe"
+import (
+	"strconv"
+	"unsafe"
+)
+
+// MaxNestLimit is the largest Options.MaxNest that a load accepts: twice
+// DefaultMaxNest on 64-bit platforms, DefaultMaxNest on 32-bit ones. A
+// nested run uses up to 6.7 KB of Go stack, 13.4 KB with -race (see
+// DefaultMaxNest), and the largest stack of gc is 512 MiB on 64-bit
+// platforms, 128 MiB on 32-bit ones (see stackGuardMax): MaxNestLimit
+// nested runs use at most 268 MB with -race on 64-bit, 67 MB on 32-bit
+// (no -race there), about half of the largest stack. The other half is
+// for the native code between two runs.
+const MaxNestLimit = DefaultMaxNest << (strconv.IntSize / 64)
 
 // stackBounds returns the bounds [lo, hi) of the stack of the current
 // goroutine: the first field of the runtime structure of a goroutine

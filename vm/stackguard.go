@@ -65,10 +65,15 @@ var stackGuardOK = stackBoundsOK()
 
 func init() { setStackGuard() }
 
+// stackFull reports whether the current goroutine uses more than
+// stackGuardMax bytes of stack. It is always false where the guard is off
+// (wasm).
+func stackFull() bool { return stackGuardOK && stackUsed() > stackGuardMax.Load() }
+
 // checkStack panics with errStackTooDeep when the current goroutine uses
 // more than stackGuardMax bytes of stack.
 func checkStack() {
-	if stackGuardOK && stackUsed() > stackGuardMax.Load() {
+	if stackFull() {
 		panic(errStackTooDeep)
 	}
 }
