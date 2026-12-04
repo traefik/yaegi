@@ -19,7 +19,11 @@ package vm
 //     the new package before its type check. All these packages have the same
 //     path: go/types compares the packages of unexported names by path, so
 //     the fields and methods of a type of an earlier input stay visible.
-//   - The imports of earlier inputs are added to each new input.
+//   - The imports of earlier inputs are added to each new input. A name is
+//     bound to one thing at a time, the last one, as for a redeclared
+//     function: an import replaces the import or the declaration of the same
+//     name of an earlier input, and a declaration replaces such an import.
+//     Two imports of one name in the same input are an error, as in Go.
 //
 // Limits of the prototype:
 //   - A method must be declared in the same input as its type (Go has no
@@ -32,7 +36,9 @@ package vm
 //     previous variable of the same name in the same input (x := x + 1).
 //   - A redefined function or variable does not change the code of earlier
 //     inputs: that code still uses the old one.
-//   - Only standard library packages can be imported.
+//   - Only standard library packages can be imported. An import cannot
+//     have the name of a predeclared identifier (string, len), nor a name
+//     that starts with _eval_: it would hide that name in every later input.
 //   - Each input adds packages to the program: memory grows with the
 //     session.
 
@@ -78,14 +84,25 @@ const (
 
 // The names that a Session generates. They start with _eval, which a user
 // name may also do: the holder of a result is never visible to later inputs.
+// An import is in every later input: its name cannot start with evalPrefix.
 const (
-	evalRunName    = "_eval_run"
-	evalResultName = "_eval_r"
+	evalPrefix     = "_eval_"
+	evalRunName    = evalPrefix + "run"
+	evalResultName = evalPrefix + "r"
 	evalFileName   = "eval"
 )
 
+// evalImport is an import of a Session: name is the local name of the
+// package, "_" for a blank import, "." for a dot import.
+type evalImport struct{ name, path string }
+
+// named reports whether the import binds a name to the package.
+func (i evalImport) named() bool { return i.name != "_" && i.name != "." }
+
 // Session runs Go source one input at a time (Eval), on one machine: each
 // input sees the declarations, variables and imports of the earlier ones.
+// An import or a declaration of a name that an earlier input has imported
+// or declared replaces it.
 // The methods of a Session must not be called concurrently; goroutines
 // started by an input keep running during the next ones.
 type Session struct {
@@ -96,7 +113,7 @@ type Session struct {
 	m    *Machine
 	p    *Plugin // the plugin of the Objects of the session (Pkg: the last input)
 
-	imports map[string]string       // local name ("_path", ".path" for blank and dot imports) -> path
+	imports []evalImport            // the imports of earlier inputs, one per name (per path for "_" and ".")
 	visible map[string]types.Object // the objects declared by earlier inputs
 	results []*types.Var            // the result globals of the last input (Sprint)
 }
@@ -175,7 +192,6 @@ func NewSession(opts Options) (*Session, error) {
 		prog:    prog,
 		m:       m,
 		p:       &Plugin{M: m},
-		imports: map[string]string{},
 		visible: map[string]types.Object{},
 	}
 	return s, nil
@@ -217,15 +233,13 @@ func (s *Session) Eval(ctx context.Context, src string) (res []*Object, err erro
 	if err != nil {
 		return nil, err
 	}
-	imports := map[string]string{}
-	for k, v := range s.imports {
-		imports[k] = v
-	}
+	imports := append([]evalImport(nil), s.imports...)
+	added := map[string]token.Position{}
 	var decls, stmts []chunk
 	for _, c := range chunks {
 		switch c.kind {
 		case chunkImport:
-			if err := s.addImports(imports, src[c.off:c.end]); err != nil {
+			if imports, err = s.addImports(imports, added, src, c); err != nil {
 				return nil, err
 			}
 		case chunkDecl:
@@ -235,12 +249,14 @@ func (s *Session) Eval(ctx context.Context, src string) (res []*Object, err erro
 		}
 	}
 	if len(decls) > 0 || len(stmts) == 0 {
-		if _, err := s.step(ctx, src, imports, decls, nil); err != nil {
+		if _, err := s.step(ctx, src, imports, added, decls, nil); err != nil {
 			return nil, err
 		}
+		// The declarations may have replaced imports of earlier inputs.
+		imports = s.imports
 	}
 	if len(stmts) > 0 {
-		return s.step(ctx, src, imports, nil, stmts)
+		return s.step(ctx, src, imports, added, nil, stmts)
 	}
 	return nil, nil
 }
@@ -372,28 +388,51 @@ func classify(toks []token.Token) chunkKind {
 	return chunkStmt
 }
 
-// addImports adds the imports of the import declaration text to imports.
-func (s *Session) addImports(imports map[string]string, text string) error {
-	f, err := parser.ParseFile(token.NewFileSet(), evalFileName, "package "+evalName+"; "+text, parser.ImportsOnly)
+// addImports returns imports with the imports of the import declaration c
+// of src. An import replaces the one of the same name of an earlier input;
+// added has the names that the imports of this input bind, and where: a
+// second import of one of them is an error, as in Go.
+func (s *Session) addImports(imports []evalImport, added map[string]token.Position, src string, c chunk) ([]evalImport, error) {
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, evalFileName, "package "+evalCheckName+"; "+lineDirective(src, c.off)+src[c.off:c.end], parser.ImportsOnly)
 	if err != nil {
-		return err
+		return nil, err
 	}
+specs:
 	for _, spec := range f.Imports {
 		path := strings.Trim(spec.Path.Value, "`\"")
 		tp, err := s.Import(path)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		name := tp.Name()
+		imp := evalImport{name: tp.Name(), path: path}
+		pos := fset.Position(spec.Path.Pos())
 		if spec.Name != nil {
-			name = spec.Name.Name
+			imp.name, pos = spec.Name.Name, fset.Position(spec.Name.Pos())
 		}
-		if name == "_" || name == "." {
-			name += path
+		if imp.named() {
+			// The import is in every later input, where it would hide the
+			// predeclared or generated name: there is no way out of that.
+			switch {
+			case types.Universe.Lookup(imp.name) != nil:
+				return nil, &LoadError{Msg: fmt.Sprintf("%s: import %s %q: %s is a predeclared identifier, use another name", pos, imp.name, path, imp.name)}
+			case strings.HasPrefix(imp.name, evalPrefix):
+				return nil, &LoadError{Msg: fmt.Sprintf("%s: import %s %q: the names that start with %s are reserved, use another name", pos, imp.name, path, evalPrefix)}
+			}
+			if prev, ok := added[imp.name]; ok {
+				return nil, &LoadError{Msg: fmt.Sprintf("%s: %s redeclared in this block\n%s: \tother declaration of %s", pos, imp.name, prev, imp.name)}
+			}
+			added[imp.name] = pos
 		}
-		imports[name] = path
+		for i, old := range imports {
+			if old.name == imp.name && (imp.named() || old.path == imp.path) {
+				imports[i] = imp
+				continue specs
+			}
+		}
+		imports = append(imports, imp)
 	}
-	return nil
+	return imports, nil
 }
 
 // lineDirective returns the /*line*/ comment that gives the position of
@@ -406,21 +445,16 @@ func lineDirective(src string, off int) string {
 
 // genFile returns the source of the package of one step: the imports, the
 // declarations decls, and the statements stmts in the function _eval_run.
-func genFile(src string, imports map[string]string, decls, stmts []chunk) string {
+// The imports of this input (added) have their position in src.
+func genFile(src string, imports []evalImport, added map[string]token.Position, decls, stmts []chunk) string {
 	var b strings.Builder
 	b.WriteString("package " + evalCheckName + "\n")
-	names := make([]string, 0, len(imports))
-	for name := range imports {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	for _, name := range names {
-		path := imports[name]
-		switch {
-		case strings.HasPrefix(name, "_"+path), strings.HasPrefix(name, "."+path):
-			name = name[:1]
+	for _, imp := range imports {
+		dir := ""
+		if pos, ok := added[imp.name]; ok {
+			dir = fmt.Sprintf("/*line %s:%d:%d*/", evalFileName, pos.Line, pos.Column)
 		}
-		fmt.Fprintf(&b, "import %s %q\n", name, path)
+		fmt.Fprintf(&b, "import %s%s %q\n", dir, imp.name, imp.path)
 	}
 	for _, c := range decls {
 		b.WriteString("\n" + lineDirective(src, c.off) + src[c.off:c.end] + "\n")
@@ -436,9 +470,9 @@ func genFile(src string, imports map[string]string, decls, stmts []chunk) string
 }
 
 // step type checks, builds and runs one package: the declarations decls,
-// or the statements stmts.
-func (s *Session) step(ctx context.Context, src string, imports map[string]string, decls, stmts []chunk) ([]*Object, error) {
-	gen := genFile(src, imports, decls, stmts)
+// or the statements stmts. added has the names of the imports of this input.
+func (s *Session) step(ctx context.Context, src string, imports []evalImport, added map[string]token.Position, decls, stmts []chunk) ([]*Object, error) {
+	gen := genFile(src, imports, added, decls, stmts)
 	var holder *types.Package
 	var holders, results []*types.Var
 	if len(stmts) > 0 {
@@ -455,10 +489,19 @@ func (s *Session) step(ctx context.Context, src string, imports map[string]strin
 	if err := s.checkMethods(fset, f); err != nil {
 		return nil, err
 	}
+	// A declaration replaces the import of the same name of an earlier
+	// input, as it replaces an earlier declaration: go/types refuses both
+	// in one package.
+	declared := declaredNames(f)
 	var extra []types.Object
 	for _, v := range holders {
+		declared[v.Name()] = true
 		extra = append(extra, v)
 	}
+	imports = dropImports(f, imports, func(imp evalImport) bool {
+		_, ok := added[imp.name]
+		return imp.named() && declared[imp.name] && !ok
+	})
 	for _, v := range results {
 		extra = append(extra, v)
 	}
@@ -495,6 +538,11 @@ func (s *Session) step(ctx context.Context, src string, imports map[string]strin
 		s.visible[v.Name()] = v
 	}
 	s.imports = imports
+	for _, imp := range imports {
+		if imp.named() {
+			delete(s.visible, imp.name) // replaced by the import
+		}
+	}
 	m := s.m
 	m.runInits(ctx, m.initOrder(sp))
 	if fn := sp.Func(evalRunName); fn != nil {
@@ -511,28 +559,14 @@ func (s *Session) step(ctx context.Context, src string, imports map[string]strin
 
 // check type checks the file f of a new package of the session. The
 // objects of the earlier inputs are in the scope of the package, except the
-// ones that f declares again, and the objects of extra. With local, the
-// errors about unused local variables are left out (the first check of
-// hoist, where the variables of the top level are still local).
+// ones that f declares or imports again, and the objects of extra. With
+// local, the errors about unused local variables are left out (the first
+// check of hoist, where the variables of the top level are still local).
 func (s *Session) check(fset *token.FileSet, f *ast.File, extra []types.Object, local bool) (tp *types.Package, info *types.Info, err error) {
-	declared := map[string]bool{}
-	for _, d := range f.Decls {
-		switch d := d.(type) {
-		case *ast.FuncDecl:
-			if d.Recv == nil {
-				declared[d.Name.Name] = true
-			}
-		case *ast.GenDecl:
-			for _, spec := range d.Specs {
-				switch spec := spec.(type) {
-				case *ast.TypeSpec:
-					declared[spec.Name.Name] = true
-				case *ast.ValueSpec:
-					for _, n := range spec.Names {
-						declared[n.Name] = true
-					}
-				}
-			}
+	declared := declaredNames(f)
+	for _, spec := range f.Imports {
+		if spec.Name != nil {
+			declared[spec.Name.Name] = true // genFile names every import
 		}
 	}
 	scope := map[string]types.Object{}
@@ -596,6 +630,52 @@ func (s *Session) check(fset *token.FileSet, f *ast.File, extra []types.Object, 
 	}
 	tp.SetName(evalName)
 	return tp, info, nil
+}
+
+// declaredNames returns the names that the declarations of f give to the
+// package: its functions, types, constants and variables.
+func declaredNames(f *ast.File) map[string]bool {
+	declared := map[string]bool{}
+	for _, d := range f.Decls {
+		switch d := d.(type) {
+		case *ast.FuncDecl:
+			if d.Recv == nil {
+				declared[d.Name.Name] = true
+			}
+		case *ast.GenDecl:
+			for _, spec := range d.Specs {
+				switch spec := spec.(type) {
+				case *ast.TypeSpec:
+					declared[spec.Name.Name] = true
+				case *ast.ValueSpec:
+					for _, n := range spec.Names {
+						declared[n.Name] = true
+					}
+				}
+			}
+		}
+	}
+	return declared
+}
+
+// dropImports removes the imports that drop accepts from the file f of
+// genFile (one declaration per import, in the order of imports), and
+// returns imports without them.
+func dropImports(f *ast.File, imports []evalImport, drop func(evalImport) bool) []evalImport {
+	var kept []evalImport
+	decls, specs := f.Decls[:0:0], f.Imports[:0:0]
+	for i, d := range f.Decls {
+		if i < len(imports) {
+			if drop(imports[i]) {
+				continue
+			}
+			kept = append(kept, imports[i])
+			specs = append(specs, f.Imports[i])
+		}
+		decls = append(decls, d)
+	}
+	f.Decls, f.Imports = decls, specs
+	return kept
 }
 
 // checkMethods refuses a method of a type of an earlier input (see the
@@ -747,6 +827,10 @@ func (s *Session) hoist(gen string) (string, *types.Package, []*types.Var, []*ty
 	// x := x + 1: the new x is a global of the holder package, which the
 	// x on the right can no longer name.
 	for id, obj := range info.Uses {
+		if _, ok := obj.(*types.PkgName); ok && defined[obj.Name()] {
+			return "", nil, nil, nil, &LoadError{Msg: fmt.Sprintf("%s: %s is declared again in this input, which also uses the package %s: use two inputs, or another name",
+				fset.Position(id.Pos()), obj.Name(), obj.Name())}
+		}
 		if obj.Pkg() != tp && defined[obj.Name()] && s.visible[obj.Name()] == obj {
 			return "", nil, nil, nil, &LoadError{Msg: fmt.Sprintf("%s: %s is declared again in this input, which also uses the previous %s: use two inputs",
 				fset.Position(id.Pos()), obj.Name(), obj.Name())}
