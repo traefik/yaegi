@@ -242,7 +242,8 @@ type Options struct {
 	// "..", symbolic links and a change of the directory tree during a call
 	// cannot leave it. nil keeps the whole file system, without the
 	// descriptors of the host (hostfd.go); an empty slice gives no
-	// directory. With a Sandbox, its ReadPaths and WritePaths are checked
+	// directory. A directory inside another one, or given twice, fails the
+	// load. With a Sandbox, its ReadPaths and WritePaths are checked
 	// too. Native code that opens a path by itself is not covered (see
 	// mount.go).
 	Mounts []Mount
@@ -794,6 +795,11 @@ func runLoad(ctx context.Context, opts *Options, key loadKey, load func(ctx cont
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, opts.LoadTimeout)
 		defer cancel()
+	}
+	if opts.restricted() {
+		if err := checkMounts(opts.Mounts); err != nil {
+			return nil, asLoadError(err)
+		}
 	}
 	release, err := acquireLoadSlot(ctx, key)
 	if err != nil {

@@ -37,6 +37,7 @@ package vm
 
 import (
 	"errors"
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -57,9 +58,10 @@ import (
 // (Options.Mounts).
 type Mount struct {
 	// Dir is the directory. The plugin sees it at the same path, made
-	// absolute. It must exist when the plugin first uses it, and it must not
+	// absolute. It must exist when the plugin is loaded, and it must not
 	// hold /proc or the descriptor directory /dev/fd (as os.OpenRoot in a
-	// plugin, hostfd.go).
+	// plugin, hostfd.go). A mount must not be inside another one: the load
+	// fails (checkMounts).
 	Dir string
 	// ReadOnly refuses the writes: a file opened for writing, a new or
 	// removed entry, a change of mode, owner or times.
@@ -104,7 +106,8 @@ var mountRefused = map[string]bool{
 	"os.CopyFS":                            true,
 }
 
-// mountDir is one mount, with its os.Root, opened at the first use.
+// mountDir is one mount, with its os.Root, opened with the table
+// (newMountTable).
 type mountDir struct {
 	dir  string // absolute and clean
 	ro   bool
@@ -138,6 +141,10 @@ type mountTable struct {
 
 // newMountTable returns the table of mounts. A directory that is not a
 // valid path is left out: no path of the plugin is in it.
+//
+// The os.Root of each mount is opened here, before any code of the plugin
+// runs: the plugin cannot change what the path of a mount names before the
+// mount is opened.
 func newMountTable(mounts []Mount) *mountTable {
 	t := &mountTable{}
 	for _, mt := range mounts {
@@ -145,10 +152,89 @@ func newMountTable(mounts []Mount) *mountTable {
 		if mt.Dir == "" || err != nil {
 			continue
 		}
-		t.dirs = append(t.dirs, &mountDir{dir: filepath.Clean(abs), ro: mt.ReadOnly})
+		d := &mountDir{dir: filepath.Clean(abs), ro: mt.ReadOnly}
+		_, _ = d.open() // a failure is the error of every path of the mount
+		t.dirs = append(t.dirs, d)
 	}
 	slices.SortStableFunc(t.dirs, func(a, b *mountDir) int { return len(b.dir) - len(a.dir) })
 	return t
+}
+
+// checkMounts refuses the mounts that share files: a directory given twice,
+// or a directory inside another one.
+//
+// The mount of a path is chosen by its name. With a mount inside another
+// one, a symbolic link of the outer mount reaches the files of the inner
+// one under the rules of the outer one (a write in a read-only mount), and
+// a rename in the outer mount changes what the path of the inner one names.
+//
+// The directories are compared by name and, when they exist, by identity
+// (os.SameFile), so a symbolic link or another spelling of a directory
+// does not hide that one holds the other. Two paths of one directory that
+// the file system gives as different files (a bind mount) are not seen.
+func checkMounts(mounts []Mount) error {
+	var dirs []string
+	for _, mt := range mounts {
+		abs, err := filepath.Abs(mt.Dir)
+		if mt.Dir == "" || err != nil {
+			continue
+		}
+		dirs = append(dirs, filepath.Clean(abs))
+	}
+	for i, a := range dirs {
+		for _, b := range dirs[i+1:] {
+			switch {
+			case a == b || sameMountDir(a, b):
+				return fmt.Errorf("vm: Options.Mounts: %q and %q are the same directory", a, b)
+			case dirHolds(a, b):
+				return fmt.Errorf("vm: Options.Mounts: %q is inside %q", b, a)
+			case dirHolds(b, a):
+				return fmt.Errorf("vm: Options.Mounts: %q is inside %q", a, b)
+			}
+		}
+	}
+	return nil
+}
+
+// sameMountDir reports whether a and b exist and are the same directory.
+func sameMountDir(a, b string) bool {
+	fa, err := os.Stat(a)
+	if err != nil {
+		return false
+	}
+	fb, err := os.Stat(b)
+	return err == nil && os.SameFile(fa, fb)
+}
+
+// dirHolds reports whether the directory inner is outer or below it, by
+// name or by identity: one of the directories above the real path of inner
+// is outer.
+func dirHolds(outer, inner string) bool {
+	prefix := outer
+	if !os.IsPathSeparator(prefix[len(prefix)-1]) {
+		prefix += string(filepath.Separator)
+	}
+	if inner == outer || strings.HasPrefix(inner, prefix) {
+		return true
+	}
+	fo, err := os.Stat(outer)
+	if err != nil {
+		return false
+	}
+	p := inner
+	if real, err := filepath.EvalSymlinks(inner); err == nil {
+		p = real
+	}
+	for {
+		if fi, err := os.Stat(p); err == nil && os.SameFile(fo, fi) {
+			return true
+		}
+		parent := filepath.Dir(p)
+		if parent == p {
+			return false
+		}
+		p = parent
+	}
 }
 
 // find returns the mount that holds the path name, and the path relative

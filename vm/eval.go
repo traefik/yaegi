@@ -103,6 +103,11 @@ func NewSession(opts Options) (*Session, error) {
 	if err != nil {
 		return nil, err
 	}
+	if opts.restricted() {
+		if err := checkMounts(opts.Mounts); err != nil {
+			return nil, err
+		}
+	}
 	std, err := stdtypes.Load()
 	if err != nil {
 		return nil, err

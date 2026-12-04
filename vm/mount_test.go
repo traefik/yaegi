@@ -257,3 +257,86 @@ func TestMountsSandbox(t *testing.T) {
 		}
 	}
 }
+
+// TestMountsNested checks that a mount inside another one fails the load:
+// by name, through a symbolic link, and for a directory given twice.
+func TestMountsNested(t *testing.T) {
+	base := t.TempDir()
+	data, inner, other := filepath.Join(base, "data"), filepath.Join(base, "data", "inner"), filepath.Join(base, "data2")
+	for _, d := range []string{data, inner, other} {
+		if err := os.Mkdir(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	alias, innerAlias := filepath.Join(base, "alias"), filepath.Join(base, "inner-alias")
+	if err := os.Symlink(data, alias); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(inner, innerAlias); err != nil {
+		t.Fatal(err)
+	}
+	missing := filepath.Join(base, "missing")
+	for _, c := range []struct {
+		name string
+		dirs []string
+		want string
+	}{
+		{"apart", []string{data, other}, ""},
+		{"missing", []string{data, missing}, ""},
+		{"inside", []string{data, inner}, "is inside"},
+		{"inside, inner first", []string{inner, data}, "is inside"},
+		{"inside, missing", []string{missing, filepath.Join(missing, "sub")}, "is inside"},
+		{"inside, link to the inner", []string{data, innerAlias}, "is inside"},
+		{"inside, link to the outer", []string{alias, inner}, "is inside"},
+		{"twice", []string{data, data}, "the same directory"},
+		{"twice, link", []string{data, alias}, "the same directory"},
+	} {
+		var mounts []Mount
+		for _, d := range c.dirs {
+			mounts = append(mounts, Mount{Dir: d})
+		}
+		err := checkMounts(mounts)
+		switch {
+		case c.want == "" && err != nil:
+			t.Errorf("%s: %v", c.name, err)
+		case c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)):
+			t.Errorf("%s: error %v, want %q", c.name, err, c.want)
+		}
+	}
+
+	needSource(t)
+	dir, pkg := writePlugin(t, mountPlug)
+	p, err := Load(Options{Dir: dir, Mounts: []Mount{{Dir: data}, {Dir: inner, ReadOnly: true}}}, pkg)
+	if err == nil {
+		_ = p.Close()
+		t.Fatal("Load with a mount inside another one: no error")
+	}
+	if !strings.Contains(err.Error(), "is inside") {
+		t.Errorf("Load: %v", err)
+	}
+}
+
+// TestMountsOpenAtLoad checks that a mount is opened with its table: a
+// directory that replaces it later is not the mount.
+func TestMountsOpenAtLoad(t *testing.T) {
+	base := t.TempDir()
+	dir, out := filepath.Join(base, "dir"), filepath.Join(base, "out")
+	for _, d := range []string{dir, out} {
+		if err := os.Mkdir(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(out, "secret"), []byte("secret"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	tab := newMountTable([]Mount{{Dir: dir}})
+	if err := os.Rename(dir, filepath.Join(base, "old")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(out, dir); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := tab.readFile(filepath.Join(dir, "secret")); err == nil {
+		t.Errorf("read %q outside the mount", b)
+	}
+}
