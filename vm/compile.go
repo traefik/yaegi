@@ -451,8 +451,52 @@ func (m *Machine) nativeRType(t reflect.Type) *RType {
 	if rt, ok := m.natives.Load(t); ok {
 		return rt.(*RType)
 	}
-	rt, _ := m.natives.LoadOrStore(t, &RType{Native: t})
+	nrt := &RType{Native: t}
+	if nrt.twin = m.twinRType(t); nrt.twin != nil {
+		nrt.twinKey = t.Kind() != reflect.Pointer && t.Comparable() && nrt.twin.Native.Comparable()
+	}
+	rt, _ := m.natives.LoadOrStore(t, nrt)
 	return rt.(*RType)
+}
+
+// twinRType returns the RType of the type of the AOT copy that the program
+// uses for t, a named type of the host's package (or a pointer to one), or
+// nil. In AOT mode the program names the types of the copy and the host
+// names its own: for Go they are one type (issue #1763). It is not nil only
+// when Go converts each type to the other: the conversion of a value keeps
+// what it shares (the array of a json.RawMessage, the target of a
+// *json.RawMessage), and it never depends on the value. A type that does
+// not convert (*json.Decoder, slog.Attr: their fields have types of the
+// copy) has no twin, and an unnamed type (map[string]json.RawMessage, chan
+// json.RawMessage, func(json.RawMessage) bool) has none either: its values
+// could only be copied. The answer is computed once, with the RType.
+func (m *Machine) twinRType(t reflect.Type) *RType {
+	dt, _ := m.copyTwinType(t).(reflect.Type)
+	if dt == nil || dt.Kind() != t.Kind() || !t.ConvertibleTo(dt) || !dt.ConvertibleTo(t) {
+		return nil
+	}
+	return m.nativeRType(dt)
+}
+
+// valueTwin reports whether the type t of the program is the type of the
+// AOT copy for the host's type rt (twinRType), and their values are plain
+// values: not pointers, maps, channels or funcs. A method of a native value
+// that has rt where the program has t can then be called from the program
+// (nativeSigMatches): an argument is converted to rt for the call
+// (fitNativeArgs), a struct or an array in the results is converted to t
+// when the call returns (twinResults), and another result is converted
+// where native code of the copy gets it (setNative). An interface of an AOT
+// copy is never matched this way (implements).
+func (m *Machine) valueTwin(rt reflect.Type, t types.Type) bool {
+	switch rt.Kind() {
+	case reflect.Pointer, reflect.Map, reflect.Chan, reflect.Func, reflect.Interface, reflect.UnsafePointer:
+		return false
+	}
+	if rt.Name() == "" {
+		return false
+	}
+	tw := m.nativeRType(rt).twin
+	return tw != nil && tw.Native == m.counterpart(t)
 }
 
 // interpPkg reports whether the VM interprets package p: a package of

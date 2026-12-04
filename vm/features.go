@@ -476,6 +476,12 @@ func keyOf(v Value, t types.Type) any {
 			return nil
 		}
 		if iv.T.Native != nil {
+			if iv.T.twinKey {
+				// a value of the host's type: the key of the same value
+				// of the type of the AOT copy, which the program names
+				tw := iv.T.twin
+				return ifKey{tw, iv.V.R.(reflect.Value).Convert(tw.Native).Interface()}
+			}
 			return ifKey{iv.T, iv.V.R.(reflect.Value).Interface()}
 		}
 		if nk := iv.T.nat; nk != nil {

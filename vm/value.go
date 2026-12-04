@@ -190,6 +190,12 @@ type RType struct {
 	// (json.Delim, time.Duration): the key of its values in a map, which
 	// must be the key of the same value given by native code (keyOf).
 	nat *natKey
+	// twin is set for a native type of the host when the program uses the
+	// AOT copy of its package and the two types convert (twinRType): the
+	// RType of the copy's type. twinKey: the values are also the same key
+	// of a map (keyOf).
+	twin    *RType
+	twinKey bool
 	// boxes are the static boxes of the values of this type in an
 	// interface (boxes.go), made at the first use.
 	boxes atomic.Pointer[ifaceBoxes]
