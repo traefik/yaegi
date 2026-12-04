@@ -35,7 +35,7 @@ and `n` is the size of `T`, the call is the assignment `b = a`, also for a value
 `time.Time`: `testdata/memmovetyped.go`); a part of such a value stays refused. `runtime.nanotime` and `runtime.getAuxv` (a copy) are given as in Go. As in gc, the directive
 counts only in a file that imports `unsafe`, and the function must have the signature of the runtime function
 (`TestLinknameRules`). Other functions without a Go body are refused at load time, or are stubs with
-`Options.StubAssembly` (`docs/SANDBOX.md`).
+`Options.StubAssembly` ([SANDBOX.md](SANDBOX.md)).
 
 **Random and hash functions of the runtime** (`vm/linkrand.go`, `testdata/linkrand.go`): the functions that many modules
 link to (`cheaprand`, `cheaprandn`, `cheaprand64`, `fastrand`, `fastrandn`, `fastrand64`, `rand`, `randn`, `memhash`,
@@ -98,19 +98,15 @@ header of a slice, `testdata/protobuf.go`).
 
 A length, a capacity or a data address outside this memory is refused (`unsupported: unsafe: ... reaches outside the memory known to the VM`).
 The refusal is a panic: the program can recover it. This is the protection of plugins with `useUnsafe`
-(`docs/SANDBOX.md`). It also refuses some correct programs: a pointer that comes from another function, with a long
+([SANDBOX.md](SANDBOX.md)). It also refuses some correct programs: a pointer that comes from another function, with a long
 `unsafe.Slice`, after the 64 regions have changed, when the pointer was not given by `SliceData` or `StringData`
 (an `&b[i]`), or points to a string constant of the host.
 
 ### Shims
 
 A library that reads the internals of the runtime (the layout of a runtime type, a field of a map header) cannot run:
-the VM has no runtime types. The VM does not learn each library. A shim (`vm.Shim`, `Options.Shims`, `vm/shim.go`)
-replaces one file of the library with plain Go that the VM runs, under the same restrictions as the plugin. It applies
-only to a file with one of its SHA-256 sums, and `Plugin.Notes` names each replaced file. Package `shims` has them, and
-`host.Options` sets them: `runtime.go` of `github.com/dolthub/maphash` v0.1.0 (used by otter v1) hashes the key with
-`hash/maphash.WriteComparable` instead of the hash function of a runtime map type. The loaders that use `go list`
-(`GoList`, `RunMain`) replace only vendored files: `go` refuses an overlay of the module cache.
+the VM has no runtime types. A shim replaces one file of such a library with plain Go that the VM runs: see
+["Shims" in SANDBOX.md](SANDBOX.md#shims).
 
 ## What cannot work in this value model
 
@@ -152,7 +148,7 @@ only to a file with one of its SHA-256 sums, and `Plugin.Notes` names each repla
   the kernel wrote over the cells and the VM stopped with a fault. Other native functions take a `uintptr` as a
   number (`atomic.StoreUintptr(&p, uintptr(unsafe.Pointer(&v)))`): a cell address is not refused there, and
   `unsafe.Pointer(atomic.LoadUintptr(&p))` gives the pointer back (`testdata/atomicuintptr.go`). A plugin with
-  `useUnsafe` cannot call `syscall.Syscall` at all (docs/SANDBOX.md).
+  `useUnsafe` cannot call `syscall.Syscall` at all ([SANDBOX.md](SANDBOX.md)).
 - **The layout of runtime types and functions**: the type word of an interface is a token, not a `runtime._type`:
   reading the fields of the type behind it (`(*eface)(unsafe.Pointer(&v)).typ.kind`, `fixedbugs/issue52612.go`) is
   refused. A function is a `*Closure`, not a funcval: only its first word, the code pointer, is given. The data word

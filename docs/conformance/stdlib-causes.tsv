@@ -7,7 +7,7 @@
 #   allocs - the test counts allocations (testing.AllocsPerRun): the
 #            interpreter allocates; not a wrong result
 #   frames - the test counts the frames of runtime.Callers through native
-#            code, which yaegi v2 does not show (docs/ARCHITECTURE.md)
+#            code, which yaegi v2 does not show
 #   slow   - the test does not end before the timeout of the runner
 # cmd/stdtests writes "class issues" at the start of the reason column. A
 # yaegi v2 failure without a line here is written "new".
