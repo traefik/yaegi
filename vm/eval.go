@@ -39,6 +39,10 @@ package vm
 //   - Only standard library packages can be imported. An import cannot
 //     have the name of a predeclared identifier (string, len), nor a name
 //     that starts with _eval_: it would hide that name in every later input.
+//   - A dot import declares the exported names of its package for the rest
+//     of the session: a later declaration of one of them is refused, and a
+//     dot import is refused after a declaration of one of its names. Only a
+//     named import is replaced by a declaration.
 //   - Each input adds packages to the program: memory grows with the
 //     session.
 
@@ -199,9 +203,16 @@ func NewSession(opts Options) (*Session, error) {
 
 // isUnusedImport reports whether msg is the go/types error of an unused
 // import: `"P" imported and not used` or `"P" imported as N and not used`.
+//
+// The message must start with the quoted path: another soft error can
+// quote the source of the input (cannot range over f("imported and not
+// used")), and dropping it let the SSA build panic.
 func isUnusedImport(msg string) bool {
-	return strings.Contains(msg, "imported and not used") ||
-		strings.Contains(msg, "imported as ") && strings.HasSuffix(msg, " and not used")
+	if !strings.HasPrefix(msg, `"`) {
+		return false
+	}
+	return strings.HasSuffix(msg, `" imported and not used`) ||
+		strings.Contains(msg, `" imported as `) && strings.HasSuffix(msg, " and not used")
 }
 
 // isEvalPkg reports whether p is a package of a Session.
@@ -728,7 +739,10 @@ func (s *Session) checkMethods(fset *token.FileSet, f *ast.File) error {
 // still local, to know their types, and returns the source with their
 // declarations made assignments.
 func (s *Session) hoist(gen string) (string, *types.Package, []*types.Var, []*types.Var, error) {
-	fset := token.NewFileSet()
+	// The file set of the program: the variables of the holder keep the
+	// positions of this file, and the check of the input (step) reports a
+	// variable that an import of the input also declares at its position.
+	fset := s.prog.Fset
 	f, err := parser.ParseFile(fset, evalFileName, gen, parser.ParseComments)
 	if err != nil {
 		return "", nil, nil, nil, err
