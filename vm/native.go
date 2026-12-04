@@ -1254,51 +1254,6 @@ func aotTwinTypes(a, b reflect.Type) bool {
 
 func twinOrSame(a, b reflect.Type) bool { return a == b || aotTwinTypes(a, b) }
 
-// twinIdentical reports whether a and b are the same Go type when a type of
-// the AOT copy of a package is taken as the type of the same name of the
-// package: a json.RawMessage of the host and of the copy, but also
-// *json.Decoder, []json.RawMessage or func(json.RawMessage) bool. In AOT
-// mode, the program names the copy's types and the host names its own: a
-// method of a native interface whose signature names such a type is the
-// same method for Go (issue #1763).
-func twinIdentical(a, b reflect.Type) bool {
-	if a == b {
-		return true
-	}
-	if a.Name() != "" || b.Name() != "" {
-		return aotTwinTypes(a, b)
-	}
-	if a.Kind() != b.Kind() {
-		return false
-	}
-	switch a.Kind() {
-	case reflect.Pointer, reflect.Slice:
-		return twinIdentical(a.Elem(), b.Elem())
-	case reflect.Array:
-		return a.Len() == b.Len() && twinIdentical(a.Elem(), b.Elem())
-	case reflect.Map:
-		return twinIdentical(a.Key(), b.Key()) && twinIdentical(a.Elem(), b.Elem())
-	case reflect.Chan:
-		return a.ChanDir() == b.ChanDir() && twinIdentical(a.Elem(), b.Elem())
-	case reflect.Func:
-		if a.NumIn() != b.NumIn() || a.NumOut() != b.NumOut() || a.IsVariadic() != b.IsVariadic() {
-			return false
-		}
-		for i := range a.NumIn() {
-			if !twinIdentical(a.In(i), b.In(i)) {
-				return false
-			}
-		}
-		for i := range a.NumOut() {
-			if !twinIdentical(a.Out(i), b.Out(i)) {
-				return false
-			}
-		}
-		return true
-	}
-	return false
-}
-
 // convertTwin converts rv to dt, its twin type of the native package or of
 // the AOT copy (aotTwinTypes). A slice, an array or a map whose elements are
 // twin types is converted element by element, into a new value. ok is

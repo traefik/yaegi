@@ -1546,13 +1546,12 @@ func (cx *ctx) exec(pc int) Value {
 						s.once.Do(func() { s.nat = m.counterpart(s.t) })
 						if ok = s.nat != nil && iv.T.Native == s.nat; ok {
 							out = m.fromNative(iv.V.R.(reflect.Value), s.t)
-						} else if s.nat != nil && twinIdentical(iv.T.Native, s.nat) {
+						} else if tw := iv.T.twin; tw != nil && tw.Native == s.nat {
 							// A value of the host's type, asserted to the
-							// type of the AOT copy of its package.
-							var cv reflect.Value
-							if cv, ok = convertTwin(iv.V.R.(reflect.Value), s.nat); ok {
-								out = m.fromNative(cv, s.t)
-							}
+							// type of the AOT copy of its package: the
+							// conversion shares what the value shares.
+							ok = true
+							out = m.fromNative(iv.V.R.(reflect.Value).Convert(s.nat), s.t)
 						}
 					}
 				} else {
@@ -2150,13 +2149,39 @@ func (m *Machine) equalAcross(x, y *Iface) bool {
 	if x.T.Native == nil {
 		x, y = y, x
 	}
-	if x.T.Native == nil || y.T.Native != nil || y.T.T == nil || m.counterpart(y.T.T) != x.T.Native {
+	if x.T.Native == nil {
 		return false
 	}
-	if !x.T.Native.Comparable() {
+	xv := x.V.R.(reflect.Value)
+	if y.T.Native != nil {
+		// Two native values: one of the host's type and one of the type of
+		// the AOT copy of its package (twinRType).
+		switch {
+		case x.T.twin == y.T:
+		case y.T.twin == x.T:
+			x, y, xv = y, x, y.V.R.(reflect.Value)
+		default:
+			return false
+		}
+		if !y.T.Native.Comparable() {
+			panic(runtimeError("comparing uncomparable type " + y.T.Native.String()))
+		}
+		return xv.Convert(y.T.Native).Interface() == y.V.R.(reflect.Value).Interface()
+	}
+	if y.T.T == nil {
+		return false
+	}
+	if ct := m.counterpart(y.T.T); ct != x.T.Native {
+		// The host's type and the program's type of the AOT copy.
+		if ct == nil || x.T.twin == nil || x.T.twin.Native != ct {
+			return false
+		}
+		xv = xv.Convert(ct)
+	}
+	if !xv.Type().Comparable() {
 		panic(runtimeError("comparing uncomparable type " + x.T.Native.String()))
 	}
-	return x.V.R.(reflect.Value).Interface() == m.toNative(y.V, y.T.T).Interface()
+	return xv.Interface() == m.toNative(y.V, y.T.T).Interface()
 }
 
 func (m *Machine) equal(a, b Value, t types.Type) bool {
@@ -2283,7 +2308,7 @@ func (m *Machine) implements(rt *RType, it *types.Interface) bool {
 		for i := 0; i < it.NumMethods(); i++ {
 			fn := it.Method(i)
 			nm, ok := rt.Native.MethodByName(fn.Name())
-			if !ok || !m.nativeSigMatches(nm.Type, rt.Native.Kind() == reflect.Interface, fn.Type().(*types.Signature)) {
+			if !ok || !m.nativeSigMatches(nm.Type, rt.Native.Kind() == reflect.Interface, fn.Type().(*types.Signature), true) {
 				// a value of another machine: the methods of its type
 				// (foreign.go)
 				if rt.fo == nil || !m.foreignHas(rt, fn) {
@@ -2304,7 +2329,13 @@ func (m *Machine) implements(rt *RType, it *types.Interface) bool {
 // returns error, is false (TestErrorf of package fmt). A type that only the
 // program has (no native counterpart: a named type or a non-empty interface
 // of the program) is never identical to a type of a native method.
-func (m *Machine) nativeSigMatches(mt reflect.Type, isIface bool, sig *types.Signature) bool {
+//
+// twin is set for the method itself, not for a func type inside its
+// signature: a parameter or a result of the host's type is then also the
+// program's type of the AOT copy of its package, when their values convert
+// (valueTwin). Only at that place: inside a slice, a map, a pointer or a
+// func type, the values of the two types do not convert without a copy.
+func (m *Machine) nativeSigMatches(mt reflect.Type, isIface bool, sig *types.Signature, twin bool) bool {
 	recv := 1
 	if isIface {
 		recv = 0
@@ -2313,12 +2344,12 @@ func (m *Machine) nativeSigMatches(mt reflect.Type, isIface bool, sig *types.Sig
 		return false
 	}
 	for i := recv; i < mt.NumIn(); i++ {
-		if !m.nativeIdentical(mt.In(i), sig.Params().At(i-recv).Type()) {
+		if t := sig.Params().At(i - recv).Type(); !m.nativeIdentical(mt.In(i), t) && !(twin && m.valueTwin(mt.In(i), t)) {
 			return false
 		}
 	}
 	for i := 0; i < mt.NumOut(); i++ {
-		if !m.nativeIdentical(mt.Out(i), sig.Results().At(i).Type()) {
+		if t := sig.Results().At(i).Type(); !m.nativeIdentical(mt.Out(i), t) && !(twin && m.valueTwin(mt.Out(i), t)) {
 			return false
 		}
 	}
@@ -2331,8 +2362,7 @@ func (m *Machine) nativeSigMatches(mt reflect.Type, isIface bool, sig *types.Sig
 // context.Context): an unnamed type is then compared by its structure.
 func (m *Machine) nativeIdentical(rt reflect.Type, t types.Type) bool {
 	if ct := m.counterpart(t); ct != nil {
-		// A type of an AOT copy is the host's type of the same name.
-		return ct == rt || twinIdentical(ct, rt)
+		return ct == rt
 	}
 	switch t := types.Unalias(t).(type) {
 	case *types.Pointer:
@@ -2347,7 +2377,7 @@ func (m *Machine) nativeIdentical(rt reflect.Type, t types.Type) bool {
 		dir := map[types.ChanDir]reflect.ChanDir{types.SendRecv: reflect.BothDir, types.SendOnly: reflect.SendDir, types.RecvOnly: reflect.RecvDir}[t.Dir()]
 		return rt.Kind() == reflect.Chan && rt.ChanDir() == dir && m.nativeIdentical(rt.Elem(), t.Elem())
 	case *types.Signature:
-		return rt.Kind() == reflect.Func && m.nativeSigMatches(rt, true, t)
+		return rt.Kind() == reflect.Func && m.nativeSigMatches(rt, true, t, false)
 	case *types.Struct:
 		if rt.Kind() != reflect.Struct || rt.NumField() != t.NumFields() {
 			return false
