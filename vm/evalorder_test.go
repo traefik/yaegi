@@ -146,7 +146,9 @@ func TestEvalOrderSession(t *testing.T) {
 const evalOrderDecls = `package p
 
 type T struct{ X int }
-type Big struct{ A, B int }
+// Big is converted to an interface by address on every platform: two int
+// are one word of 64 bits on a 32-bit platform.
+type Big struct{ A, B, C int }
 
 var g int
 
@@ -189,14 +191,17 @@ func TestOrderCalls(t *testing.T) {
 			"p := &T{}; x := 0; ord1 := f(&x); x, p.X = ord1, 1"},
 		{"m := map[string]int{}; k, x := \"\", 0; m[k], x = 1, f(&x)",
 			"m := map[string]int{}; k, x := \"\", 0; ord1 := f(&x); m[k], x = 1, ord1"},
-		{"n := 1; a, b, c := Big{n, n}, f(&n), []int{n}; _, _, _ = a, b, c",
-			"n := 1; ord1 := f(&n); a, b, c := Big{n, n}, ord1, []int{n}; _, _, _ = a, b, c"},
+		{"n := 1; a, b, c := Big{n, n, 0}, f(&n), []int{n}; _, _, _ = a, b, c",
+			"n := 1; ord1 := f(&n); a, b, c := Big{n, n, 0}, ord1, []int{n}; _, _, _ = a, b, c"},
 		{"b := Big{}; var x any; x, b.A = b, f(&b.A); _ = x",
 			"b := Big{}; var x any; ord1 := f(&b.A); x, b.A = b, ord1; _ = x"},
 		{"x, n := any(nil), 1; x, n = n+1, f(&n); _ = x",
 			"x, n := any(nil), 1; ord1 := f(&n); x, n = n+1, ord1; _ = x"},
-		{"b := Big{}; ok, n := false, 0; ok, n = b == Big{1, 2}, f(&b.A); _ = ok",
-			"b := Big{}; ok, n := false, 0; ord1 := f(&b.A); ok, n = b == Big{1, 2}, ord1; _ = ok"},
+		// A struct of one word is compared with an interface by value.
+		{"n := 1; var x any = T{1}; a, b := x == T{n}, f(&n); _, _ = a, b",
+			"n := 1; var x any = T{1}; ord1 := f(&n); a, b := x == T{n}, ord1; _, _ = a, b"},
+		{"b := Big{}; ok, n := false, 0; ok, n = b == Big{1, 2, 0}, f(&b.A); _ = ok",
+			"b := Big{}; ok, n := false, 0; ord1 := f(&b.A); ok, n = b == Big{1, 2, 0}, ord1; _ = ok"},
 		{"func() (any, int) { return g, f(&g) }()",
 			"func() (any, int) { ord1 := f(&g); return g, ord1 }()"},
 		// Left as they are: no read before a call.
@@ -229,18 +234,18 @@ func TestOrderCalls(t *testing.T) {
 		// gc copies the operand of a conversion to an interface, of a
 		// comparison of structs, and the key of a map, when it is not in
 		// memory.
-		{"x, n := any(nil), 1; x, n = Big{n, n}, f(&n); _ = x", same},
+		{"x, n := any(nil), 1; x, n = Big{n, n, 0}, f(&n); _ = x", same},
 		{"x, n := any(nil), 1; x, n = n == 1, f(&n); _ = x", same},
 		{"x, n := any(nil), 1; x, n = int8(n), f(&n); _ = x", same},
 		{"x, n := any(nil), 1; x, n = &T{n}, f(&n); _ = x", same},
-		{"n := 1; a, b := []any{Big{n, n}}, f(&n); _, _ = a, b", same},
-		{"n := 1; a, b := any(Big{n, n}), f(&n); _, _ = a, b", same},
-		{"func() (any, int) { n := 1; return Big{n, n}, f(&n) }()", same},
-		{"b, n := Big{}, 1; a, c := b == Big{n, 2}, f(&n); _, _ = a, c", same},
-		{"b, n := Big{}, 1; var x any = b; a, c := x == Big{n, 2}, f(&n); _, _ = a, c", same},
+		{"n := 1; a, b := []any{Big{n, n, 0}}, f(&n); _, _ = a, b", same},
+		{"n := 1; a, b := any(Big{n, n, 0}), f(&n); _, _ = a, b", same},
+		{"func() (any, int) { n := 1; return Big{n, n, 0}, f(&n) }()", same},
+		{"b, n := Big{}, 1; a, c := b == Big{n, 2, 0}, f(&n); _, _ = a, c", same},
+		{"b, n := Big{}, 1; var x any = b; a, c := x == Big{n, 2, 0}, f(&n); _, _ = a, c", same},
 		{"b, n := Big{}, 1; var x any; x, n = b, func() int { b.A = 1; return 1 }(); _ = x", same},
-		{"b, n := Big{}, 1; ok := false; ok, n = b == Big{1, 2}, func() int { b.A = 1; return 1 }(); _ = ok", same},
-		{"m := map[Big]int{}; n, x := 1, 0; m[Big{n, n}], x = 1, f(&n); _ = x", same},
+		{"b, n := Big{}, 1; ok := false; ok, n = b == Big{1, 2, 0}, func() int { b.A = 1; return 1 }(); _ = ok", same},
+		{"m := map[Big]int{}; n, x := 1, 0; m[Big{n, n, 0}], x = 1, f(&n); _ = x", same},
 		{"m := map[any]int{}; n, x := 1, 0; m[n], x = 1, f(&n); _ = x", same},
 		// A method value binds its receiver, a call on the left.
 		{"n, t := 1, T{}; a, b := t.M, f(&n); _, _ = a, b", same},

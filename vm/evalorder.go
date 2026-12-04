@@ -434,8 +434,9 @@ func (o *callOrder) plain(e ast.Expr, dst types.Type) bool {
 		case token.EQL, token.NEQ:
 			// An operand can be converted to the interface type of the
 			// other one, and gc takes the address of structs and arrays.
-			return o.byAddrOK(e.X) && o.byAddrOK(e.Y) &&
-				o.plain(e.X, o.info.TypeOf(e.Y)) && o.plain(e.Y, o.info.TypeOf(e.X))
+			tx, ty := o.info.TypeOf(e.X), o.info.TypeOf(e.Y)
+			return o.byAddrOK(e.X, ty) && o.byAddrOK(e.Y, tx) &&
+				o.plain(e.X, ty) && o.plain(e.Y, tx)
 		}
 		return o.plain(e.X, nil) && o.plain(e.Y, nil)
 	case *ast.IndexExpr:
@@ -535,15 +536,20 @@ func (o *callOrder) ifaceOK(e ast.Expr, dst types.Type) bool {
 	return isInterface(t) || byValue(t) || o.static(e) || o.inMemory(e)
 }
 
-// byAddrOK reports whether gc reads e, an operand of == or !=, after the
-// calls: it takes the address of a struct or an array, as in ifaceOK.
-func (o *callOrder) byAddrOK(e ast.Expr) bool {
+// byAddrOK reports whether gc reads e, an operand of == or != whose other
+// operand has the type other, after the calls: it takes the address of a
+// struct or an array, as in ifaceOK. When e is converted to the interface
+// type of the other operand, ifaceOK decides.
+func (o *callOrder) byAddrOK(e ast.Expr, other types.Type) bool {
 	t := o.info.TypeOf(e)
 	if t == nil {
 		return false
 	}
 	switch t.Underlying().(type) {
 	case *types.Struct, *types.Array:
+		if other != nil && isInterface(other) {
+			return true
+		}
 	default:
 		if !isTypeParam(t) {
 			return true
@@ -658,9 +664,25 @@ func (o *callOrder) root(e ast.Expr) *ast.Ident {
 }
 
 // byValue reports whether gc converts a value of type t to an interface
-// without its address: a word, a string or a slice, or a struct or an array
-// with one of them as its only component.
+// without its address (dataWordFuncName of cmd/compile): a value with no
+// pointer of 2, 4 or 8 bytes that is aligned as an integer of its size, or
+// a struct or an array with a string or a slice as its only component. The
+// sizes are the ones of the platform: a struct of two int is 8 bytes on a
+// 32-bit platform, where an uint64 is aligned on 4 bytes.
 func byValue(t types.Type) bool {
+	if pointerFree(t) {
+		size, align := gcSizes.Sizeof(t), gcSizes.Alignof(t)
+		switch size {
+		case 2, 4:
+			if align == size {
+				return true
+			}
+		case 8:
+			if align == gcSizes.Alignof(types.Typ[types.Uint64]) {
+				return true
+			}
+		}
+	}
 	for {
 		switch u := t.Underlying().(type) {
 		case *types.Struct:
@@ -676,17 +698,30 @@ func byValue(t types.Type) bool {
 		case *types.Slice:
 			return true
 		case *types.Basic:
-			switch u.Kind() {
-			case types.Int, types.Int16, types.Int32, types.Int64,
-				types.Uint, types.Uint16, types.Uint32, types.Uint64, types.Uintptr,
-				types.Float32, types.Float64, types.String:
-				return true
-			}
-			return false
+			return u.Kind() == types.String
 		default:
 			return false
 		}
 	}
+}
+
+// pointerFree reports whether a value of type t is made of booleans and
+// numbers only.
+func pointerFree(t types.Type) bool {
+	switch u := t.Underlying().(type) {
+	case *types.Basic:
+		return u.Info()&(types.IsBoolean|types.IsNumeric) != 0 && u.Info()&types.IsUntyped == 0
+	case *types.Struct:
+		for i := range u.NumFields() {
+			if !pointerFree(u.Field(i).Type()) {
+				return false
+			}
+		}
+		return true
+	case *types.Array:
+		return pointerFree(u.Elem())
+	}
+	return false
 }
 
 // plainLHS reports whether e, on the left of an assignment, makes no call

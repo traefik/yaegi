@@ -204,8 +204,17 @@ func ptrToAny() (any, int)       { n := 1; return &T{n}, bumpN(&n) }
 func cmpLit() (bool, int)        { n := 1; t := Pair{1, 2}; return t == Pair{n, 2}, bumpN(&n) }
 func anyCmpLit() (bool, int)     { n := 1; var x any = Pair{1, 2}; return x == Pair{n, 2}, bumpN(&n) }
 func anySlice() ([]any, int)     { n := 1; return []any{Pair{n, n}}, bumpN(&n) }
-func ptrAny(p *T) any            { return p.X }
-func derefToAny() (any, int)     { n := 1; return ptrAny(&T{n}), bumpN(&n) }
+
+// The conversion to an interface is by value for 8 bytes aligned as a
+// uint64: Pair on a 32-bit platform, not Pair32 on a 64-bit platform.
+type Pair32 struct{ A, B int32 }
+
+func pair32ToAny() (any, int) { n := 1; return Pair32{int32(n), 2}, bumpN(&n) }
+func anyCmpWord() (bool, int) { n := 1; var x any = T{1}; return x == T{n}, bumpN(&n) }
+func wordCmpAny() (bool, int) { n := 1; var x any = T{1}; return T{n} == x, bumpN(&n) }
+func anyCmpArr() (bool, int)  { n := 1; var x any = [2]int{1, 2}; return x == [2]int{n, 2}, bumpN(&n) }
+func ptrAny(p *T) any         { return p.X }
+func derefToAny() (any, int)  { n := 1; return ptrAny(&T{n}), bumpN(&n) }
 func recvFirst(c chan int) (int, int) {
 	n := 1
 	c <- n
@@ -527,6 +536,10 @@ func main() {
 	fmt.Println(cmpLit())
 	fmt.Println(anyCmpLit())
 	fmt.Println(anySlice())
+	fmt.Println(pair32ToAny())
+	fmt.Println(anyCmpWord())
+	fmt.Println(wordCmpAny())
+	fmt.Println(anyCmpArr())
 	fmt.Println(derefToAny())
 	fmt.Println(recvFirst(make(chan int, 1)))
 	fmt.Println(arith())
