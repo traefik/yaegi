@@ -11,9 +11,9 @@ body:
     id: major
     attributes:
       label: Yaegi major version
-      description: Which major version of Yaegi is affected?
+      description: Which major version of Yaegi is this request for?
       options:
-        - v1
+        - v0
         - v2
     validations:
       required: true
