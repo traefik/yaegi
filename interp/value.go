@@ -255,6 +255,14 @@ func genValueInterface(n *node) func(*frame) reflect.Value {
 			return v
 		}
 
+		// Converting to an interface copies the value, as in Go. An addressable
+		// v is a variable or a frame slot that is reused, so it must not be shared.
+		if v.CanAddr() {
+			c := reflect.New(v.Type()).Elem()
+			c.Set(v)
+			v = c
+		}
+
 		return reflect.ValueOf(valueInterface{nod, v})
 	}
 }
@@ -335,9 +343,18 @@ func getBinValue(getMapType func(*itype) reflect.Type, value func(*frame) reflec
 		return v
 	}
 	if rt := getMapType(val.node.typ); rt != nil {
-		return genInterfaceWrapper(val.node, rt)(f)
+		return genInterfaceWrapper(heldValueNode(val), rt)(f)
 	}
 	return v
+}
+
+// heldValueNode returns a copy of the node of vi that evaluates to the value held by vi.
+// A wrapper generated from vi.node itself would read the node's variable or frame slot
+// again, which may have changed since the interface value was made.
+func heldValueNode(vi valueInterface) *node {
+	nod := *vi.node
+	nod.rval = vi.value
+	return &nod
 }
 
 func valueInterfaceValue(v reflect.Value) reflect.Value {
