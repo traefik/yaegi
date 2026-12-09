@@ -19,7 +19,7 @@ func init() {
 	aotvm.RegisterAOT(&aotvm.Package{
 		Path:      "github.com/pelletier/go-toml/v2",
 		AOTPath:   "github.com/traefik/yaegi/v2/aot/go1_26/github.com/pelletier/go-toml/v2",
-		GoVersion: "go1.26.10",
+		GoVersion: "go1.26.12",
 		Module:    "github.com/pelletier/go-toml/v2",
 		Version:   "v2.4.3",
 		Sources: map[string]string{

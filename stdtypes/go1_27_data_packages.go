@@ -223,6 +223,7 @@ var stdPaths = []string{
 	"internal/goversion",
 	"internal/lazyregexp",
 	"internal/lazytemplate",
+	"internal/mediatype",
 	"internal/msan",
 	"internal/nettest",
 	"internal/nettrace",

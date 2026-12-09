@@ -16,7 +16,7 @@ func init() {
 	aotvm.RegisterAOT(&aotvm.Package{
 		Path:      "encoding/json/jsontext",
 		AOTPath:   "github.com/traefik/yaegi/v2/aot/go1_27/encoding/json/jsontext",
-		GoVersion: "go1.27.4",
+		GoVersion: "go1.27.5",
 		Funcs: map[string]aotreflect.Value{
 			"AllowDuplicateNames":   aotreflect.ValueOf(AllowDuplicateNames),
 			"AllowInvalidUTF8":      aotreflect.ValueOf(AllowInvalidUTF8),

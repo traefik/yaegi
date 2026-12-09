@@ -61,8 +61,8 @@ env:
   # copies of the standard library. The "go" line of go.mod is N-1, the
   # minimum for consumers. When one changes, run the generators with the same
   # release (job "generated data" checks it).
-  GO_VERSION: "1.27.4"
-  GO_VERSION_PREV: "1.26.10"
+  GO_VERSION: "1.27.5"
+  GO_VERSION_PREV: "1.26.12"
   # go.mod and go.sum must be complete and tidy: no silent update.
   GOFLAGS: -mod=readonly
 

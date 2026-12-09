@@ -17,7 +17,7 @@ func init() {
 	aotvm.RegisterAOT(&aotvm.Package{
 		Path:      "encoding/gob",
 		AOTPath:   "github.com/traefik/yaegi/v2/aot/go1_27/encoding/gob",
-		GoVersion: "go1.27.4",
+		GoVersion: "go1.27.5",
 		Funcs: map[string]aotreflect.Value{
 			"NewDecoder":   aotreflect.ValueOf(NewDecoder),
 			"NewEncoder":   aotreflect.ValueOf(NewEncoder),

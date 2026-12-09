@@ -17,7 +17,7 @@ func init() {
 	aotvm.RegisterAOT(&aotvm.Package{
 		Path:      "gopkg.in/yaml.v3",
 		AOTPath:   "github.com/traefik/yaegi/v2/aot/go1_27/gopkg.in/yaml.v3",
-		GoVersion: "go1.27.4",
+		GoVersion: "go1.27.5",
 		Module:    "gopkg.in/yaml.v3",
 		Version:   "v3.0.1",
 		Sources: map[string]string{

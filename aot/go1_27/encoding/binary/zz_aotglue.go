@@ -16,7 +16,7 @@ func init() {
 	aotvm.RegisterAOT(&aotvm.Package{
 		Path:      "encoding/binary",
 		AOTPath:   "github.com/traefik/yaegi/v2/aot/go1_27/encoding/binary",
-		GoVersion: "go1.27.4",
+		GoVersion: "go1.27.5",
 		Funcs: map[string]aotreflect.Value{
 			"Append":        aotreflect.ValueOf(Append),
 			"AppendUvarint": aotreflect.ValueOf(AppendUvarint),

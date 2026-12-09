@@ -21,7 +21,7 @@ func init() {
 	aotvm.RegisterAOT(&aotvm.Package{
 		Path:      "html/template",
 		AOTPath:   "github.com/traefik/yaegi/v2/aot/go1_27/html/template",
-		GoVersion: "go1.27.4",
+		GoVersion: "go1.27.5",
 		Funcs: map[string]aotreflect.Value{
 			"HTMLEscape":       aotreflect.ValueOf(HTMLEscape),
 			"HTMLEscapeString": aotreflect.ValueOf(HTMLEscapeString),

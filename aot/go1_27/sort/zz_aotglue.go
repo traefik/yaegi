@@ -15,7 +15,7 @@ func init() {
 	aotvm.RegisterAOT(&aotvm.Package{
 		Path:      "sort",
 		AOTPath:   "github.com/traefik/yaegi/v2/aot/go1_27/sort",
-		GoVersion: "go1.27.4",
+		GoVersion: "go1.27.5",
 		Funcs: map[string]aotreflect.Value{
 			"Find":              aotreflect.ValueOf(Find),
 			"Float64s":          aotreflect.ValueOf(Float64s),

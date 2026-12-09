@@ -18,7 +18,7 @@ func init() {
 	aotvm.RegisterAOT(&aotvm.Package{
 		Path:      "encoding/json/v2",
 		AOTPath:   "github.com/traefik/yaegi/v2/aot/go1_27/encoding/json/v2",
-		GoVersion: "go1.27.4",
+		GoVersion: "go1.27.5",
 		Funcs: map[string]aotreflect.Value{
 			"DefaultOptionsV2":          aotreflect.ValueOf(DefaultOptionsV2),
 			"Deterministic":             aotreflect.ValueOf(Deterministic),

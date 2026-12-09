@@ -18,7 +18,7 @@ func init() {
 	aotvm.RegisterAOT(&aotvm.Package{
 		Path:      "database/sql/driver",
 		AOTPath:   "github.com/traefik/yaegi/v2/aot/go1_27/database/sql/driver",
-		GoVersion: "go1.27.4",
+		GoVersion: "go1.27.5",
 		Funcs: map[string]aotreflect.Value{
 			"IsScanValue": aotreflect.ValueOf(IsScanValue),
 			"IsValue":     aotreflect.ValueOf(IsValue),

@@ -17,7 +17,7 @@ func init() {
 	aotvm.RegisterAOT(&aotvm.Package{
 		Path:      "github.com/go-viper/mapstructure/v2",
 		AOTPath:   "github.com/traefik/yaegi/v2/aot/go1_27/github.com/go-viper/mapstructure/v2",
-		GoVersion: "go1.27.4",
+		GoVersion: "go1.27.5",
 		Module:    "github.com/go-viper/mapstructure/v2",
 		Version:   "v2.5.0",
 		Sources: map[string]string{
