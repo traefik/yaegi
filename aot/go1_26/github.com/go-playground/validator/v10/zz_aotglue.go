@@ -22,7 +22,7 @@ func init() {
 	aotvm.RegisterAOT(&aotvm.Package{
 		Path:      "github.com/go-playground/validator/v10",
 		AOTPath:   "github.com/traefik/yaegi/v2/aot/go1_26/github.com/go-playground/validator/v10",
-		GoVersion: "go1.26.10",
+		GoVersion: "go1.26.12",
 		Module:    "github.com/go-playground/validator/v10",
 		Version:   "v10.30.2",
 		Sources: map[string]string{

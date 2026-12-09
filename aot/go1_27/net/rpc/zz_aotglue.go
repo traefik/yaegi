@@ -20,7 +20,7 @@ func init() {
 	aotvm.RegisterAOT(&aotvm.Package{
 		Path:      "net/rpc",
 		AOTPath:   "github.com/traefik/yaegi/v2/aot/go1_27/net/rpc",
-		GoVersion: "go1.27.4",
+		GoVersion: "go1.27.5",
 		Funcs: map[string]aotreflect.Value{
 			"Accept":             aotreflect.ValueOf(Accept),
 			"Dial":               aotreflect.ValueOf(Dial),

@@ -15,7 +15,7 @@ func init() {
 	aotvm.RegisterAOT(&aotvm.Package{
 		Path:      "encoding/asn1",
 		AOTPath:   "github.com/traefik/yaegi/v2/aot/go1_27/encoding/asn1",
-		GoVersion: "go1.27.4",
+		GoVersion: "go1.27.5",
 		Funcs: map[string]aotreflect.Value{
 			"Marshal":             aotreflect.ValueOf(Marshal),
 			"MarshalWithParams":   aotreflect.ValueOf(MarshalWithParams),

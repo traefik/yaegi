@@ -16,7 +16,7 @@ func init() {
 	aotvm.RegisterAOT(&aotvm.Package{
 		Path:      "encoding/xml",
 		AOTPath:   "github.com/traefik/yaegi/v2/aot/go1_26/encoding/xml",
-		GoVersion: "go1.26.10",
+		GoVersion: "go1.26.12",
 		Funcs: map[string]aotreflect.Value{
 			"CopyToken":       aotreflect.ValueOf(CopyToken),
 			"Escape":          aotreflect.ValueOf(Escape),

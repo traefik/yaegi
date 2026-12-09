@@ -195,7 +195,7 @@ reflect API used (25 members):
     reflect:Value x2, reflect:ValueOf x1
 missing from the twin: none
 partial in the twin: none
-rewrites: 0 interface assertions, 0 type switches, 9 interface comparisons, 0 interface tag switches, 0 composite unboxes, 0 vet fixes, 0 linknames removed, 0 assertions left native
+rewrites: 0 interface assertions, 0 type switches, 8 interface comparisons, 0 interface tag switches, 0 composite unboxes, 0 vet fixes, 0 linknames removed, 0 assertions left native
 glue: 48 hooks, 3 wrappers; no hook (generic reflect.Call path): none
 note: variant decode.go (!goexperiment.jsonv2) not copied: imports reflect; aotgen_guard.go refuses these builds
 note: variant encode.go (!goexperiment.jsonv2) not copied: imports reflect; aotgen_guard.go refuses these builds
@@ -248,7 +248,7 @@ reflect API used (94 members):
     reflect:Value.Addr x22, reflect:Value.Bool x4, reflect:Value.Bytes x3, reflect:Value.CanSet x1
     reflect:Value.Cap x2, reflect:Value.Convert x2, reflect:Value.Elem x27, reflect:Value.Field x5
     reflect:Value.Float x3, reflect:Value.Grow x1, reflect:Value.Index x7, reflect:Value.Int x3
-    reflect:Value.Interface x19, reflect:Value.IsNil x23, reflect:Value.IsValid x11
+    reflect:Value.Interface x20, reflect:Value.IsNil x23, reflect:Value.IsValid x11
     reflect:Value.IsZero x1, reflect:Value.Kind x18, reflect:Value.Len x7, reflect:Value.MapIndex x5
     reflect:Value.MapRange x5, reflect:Value.Set x20, reflect:Value.SetBool x5, reflect:Value.SetBytes x1
     reflect:Value.SetFloat x7, reflect:Value.SetInt x5, reflect:Value.SetIterKey x5

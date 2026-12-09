@@ -17,7 +17,7 @@ func init() {
 	aotvm.RegisterAOT(&aotvm.Package{
 		Path:      "github.com/modern-go/concurrent",
 		AOTPath:   "github.com/traefik/yaegi/v2/aot/go1_27/github.com/modern-go/concurrent",
-		GoVersion: "go1.27.4",
+		GoVersion: "go1.27.5",
 		Module:    "github.com/modern-go/concurrent",
 		Version:   "v0.0.0-20180306012644-bacd9c7ef1dd",
 		Sources: map[string]string{

@@ -20,7 +20,7 @@ func init() {
 	aotvm.RegisterAOT(&aotvm.Package{
 		Path:      "log/slog",
 		AOTPath:   "github.com/traefik/yaegi/v2/aot/go1_27/log/slog",
-		GoVersion: "go1.27.4",
+		GoVersion: "go1.27.5",
 		Funcs: map[string]aotreflect.Value{
 			"Any":               aotreflect.ValueOf(Any),
 			"AnyValue":          aotreflect.ValueOf(AnyValue),

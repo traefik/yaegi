@@ -20,7 +20,7 @@ func init() {
 	aotvm.RegisterAOT(&aotvm.Package{
 		Path:      "github.com/BurntSushi/toml",
 		AOTPath:   "github.com/traefik/yaegi/v2/aot/go1_26/github.com/BurntSushi/toml",
-		GoVersion: "go1.26.10",
+		GoVersion: "go1.26.12",
 		Module:    "github.com/BurntSushi/toml",
 		Version:   "v1.6.0",
 		Sources: map[string]string{

@@ -16,7 +16,7 @@ func init() {
 	aotvm.RegisterAOT(&aotvm.Package{
 		Path:      "github.com/google/go-cmp/cmp/internal/function",
 		AOTPath:   "github.com/traefik/yaegi/v2/aot/go1_26/github.com/google/go-cmp/cmp/internal/function",
-		GoVersion: "go1.26.10",
+		GoVersion: "go1.26.12",
 		Module:    "github.com/google/go-cmp",
 		Version:   "v0.7.0",
 		Sources: map[string]string{
