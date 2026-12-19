@@ -3072,6 +3072,12 @@ func _case(n *node) {
 							if stype == typ.id() {
 								return tnext
 							}
+							// Interpreted named types have an unnamed reflect type, so their
+							// reflect type string never equals typ.id(). Compare the reflect
+							// types instead, as the assign-in-guard branch does.
+							if rt := typ.TypeOf(); rt != nil && reflect.TypeOf(ival) == rt {
+								return tnext
+							}
 						}
 						return fnext
 					}
