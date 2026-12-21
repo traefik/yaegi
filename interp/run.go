@@ -429,15 +429,19 @@ func typeAssert(n *node, withResult, withOk bool) {
 				leftType = val.node.typ.rtype
 			} else {
 				v = v.Elem()
-				leftType = v.Type()
-				ok = true
 			}
-			ok = v.IsValid()
-			if !ok {
+			if !v.IsValid() {
+				ok = false
 				if !withOk {
 					panic(n.cfgErrorf("interface conversion: interface {} is nil, not %s", rtype.String()))
 				}
+				if withResult {
+					value0(f).Set(reflect.Zero(rtype))
+				}
 				return next
+			}
+			if !ok {
+				leftType = v.Type()
 			}
 			ok = canAssertTypes(leftType, rtype)
 			if !ok {
