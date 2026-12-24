@@ -314,6 +314,17 @@ func typeAssert(n *node, withResult, withOk bool) {
 	rtype := typ.refType(nil) // type to assert
 	next := getExec(n.tnext)
 
+	// A failed comma-ok assertion or conversion must set the result to the
+	// zero value of the asserted type, as the language spec requires.
+	failAssert := func(f *frame) bltn {
+		if withOk && withResult {
+			if d := value0(f); d.CanSet() {
+				d.SetZero()
+			}
+		}
+		return next
+	}
+
 	switch {
 	case isInterfaceSrc(typ):
 		n.exec = func(f *frame) bltn {
@@ -328,7 +339,7 @@ func typeAssert(n *node, withResult, withOk bool) {
 				if !withOk {
 					panic(n.cfgErrorf("interface conversion: nil is not %v", typID))
 				}
-				return next
+				return failAssert(f)
 			}
 			if c0.typ.cat == valueT {
 				valf = reflect.ValueOf(v)
@@ -346,14 +357,14 @@ func typeAssert(n *node, withResult, withOk bool) {
 				if !withOk {
 					panic(n.cfgErrorf("interface conversion: %v is not %v", v.node.typ.id(), typID))
 				}
-				return next
+				return failAssert(f)
 			}
 
 			for k, meth1 := range m1 {
 				var meth0 string
 				meth0, ok = m0[k]
 				if !ok {
-					return next
+					return failAssert(f)
 				}
 				// As far as we know this equality check can fail because they are two ways to
 				// represent the signature of a method: one where the receiver appears before the
@@ -366,19 +377,19 @@ func typeAssert(n *node, withResult, withOk bool) {
 				tm := lookupFieldOrMethod(v.node.typ, k)
 				if tm == nil {
 					ok = false
-					return next
+					return failAssert(f)
 				}
 
 				var err error
 				meth0, err = stripReceiverFromArgs(meth0)
 				if err != nil {
 					ok = false
-					return next
+					return failAssert(f)
 				}
 
 				if meth0 != meth1 {
 					ok = false
-					return next
+					return failAssert(f)
 				}
 			}
 
@@ -402,18 +413,18 @@ func typeAssert(n *node, withResult, withOk bool) {
 				m1 := typ.methods()
 				if len(m0) < len(m1) {
 					ok = false
-					return next
+					return failAssert(f)
 				}
 
 				for k, meth1 := range m1 {
 					var meth0 string
 					meth0, ok = m0[k]
 					if !ok {
-						return next
+						return failAssert(f)
 					}
 					if meth0 != meth1 {
 						ok = false
-						return next
+						return failAssert(f)
 					}
 				}
 
@@ -437,7 +448,7 @@ func typeAssert(n *node, withResult, withOk bool) {
 				if !withOk {
 					panic(n.cfgErrorf("interface conversion: interface {} is nil, not %s", rtype.String()))
 				}
-				return next
+				return failAssert(f)
 			}
 			ok = canAssertTypes(leftType, rtype)
 			if !ok {
@@ -445,7 +456,7 @@ func typeAssert(n *node, withResult, withOk bool) {
 					method := firstMissingMethod(leftType, rtype)
 					panic(n.cfgErrorf("interface conversion: %s is not %s: missing method %s", leftType.String(), rtype.String(), method))
 				}
-				return next
+				return failAssert(f)
 			}
 			if withResult {
 				value0(f).Set(v)
@@ -477,7 +488,7 @@ func typeAssert(n *node, withResult, withOk bool) {
 					}
 					panic(n.cfgErrorf("interface conversion: interface {} is %s, not %s", ctyp.String(), rtype.String()))
 				}
-				return next
+				return failAssert(f)
 			}
 			if withResult {
 				if isInterfaceSrc(typ) {
@@ -502,7 +513,7 @@ func typeAssert(n *node, withResult, withOk bool) {
 				if !withOk {
 					panic(n.cfgErrorf("interface conversion: interface {} is nil, not %s", rtype.String()))
 				}
-				return next
+				return failAssert(f)
 			}
 			v = valueInterfaceValue(v)
 			if vt := v.Type(); vt.Kind() == reflect.Struct && vt.Field(0).Name == "IValue" {
@@ -515,7 +526,7 @@ func typeAssert(n *node, withResult, withOk bool) {
 					method := firstMissingMethod(v.Type(), rtype)
 					panic(n.cfgErrorf("interface conversion: %s is not %s: missing method %s", v.Type().String(), rtype.String(), method))
 				}
-				return next
+				return failAssert(f)
 			}
 			if withResult {
 				value0(f).Set(v)
@@ -535,7 +546,7 @@ func typeAssert(n *node, withResult, withOk bool) {
 				if !withOk {
 					panic(n.cfgErrorf("interface conversion: interface {} is nil, not %s", rtype.String()))
 				}
-				return next
+				return failAssert(f)
 			}
 
 			ok = canAssertTypes(v.value.Type(), rtype)
@@ -543,7 +554,7 @@ func typeAssert(n *node, withResult, withOk bool) {
 				if !withOk {
 					panic(n.cfgErrorf("interface conversion: interface {} is %s, not %s", v.value.Type().String(), rtype.String()))
 				}
-				return next
+				return failAssert(f)
 			}
 			if withResult {
 				value0(f).Set(v.value)
@@ -1870,6 +1881,8 @@ func getIndexMap2(n *node) {
 				v := value0(f).MapIndex(mi)
 				if v.IsValid() {
 					dest(f).Set(v)
+				} else {
+					dest(f).SetZero()
 				}
 				if doStatus {
 					value2(f).SetBool(v.IsValid())
@@ -1891,6 +1904,8 @@ func getIndexMap2(n *node) {
 				v := value0(f).MapIndex(value1(f))
 				if v.IsValid() {
 					dest(f).Set(v)
+				} else {
+					dest(f).SetZero()
 				}
 				if doStatus {
 					value2(f).SetBool(v.IsValid())
