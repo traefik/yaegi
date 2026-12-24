@@ -582,8 +582,13 @@ func (interp *Interpreter) cfg(root *node, sc *scope, importPath, pkgName string
 				if typ, err = nodeType(interp, sc, c.lastChild()); err != nil {
 					return false
 				}
-				for _, cc := range c.child[:len(c.child)-1] {
-					sc.sym[cc.ident] = &symbol{index: sc.add(typ), kind: varSym, typ: typ}
+				if len(c.child) > 1 {
+					for _, cc := range c.child[:len(c.child)-1] {
+						sc.sym[cc.ident] = &symbol{index: sc.add(typ), kind: varSym, typ: typ}
+					}
+				} else {
+					// An unnamed parameter still needs a frame slot to receive its argument.
+					sc.add(typ)
 				}
 			}
 
